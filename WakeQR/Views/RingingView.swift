@@ -9,14 +9,10 @@ struct RingingView: View {
     @State private var wrongCode = false
 
     private var title: String {
-        if let from = model.buddyRingFrom { return "\(AppModel.buddyName(from)) عم يصحّيك! 🔔" }
         return model.isFollowUpRing ? "رجعت نمت! 🔔" : "استيقظ! 🔔"
     }
 
     private var subtitle: String {
-        if let from = model.buddyRingFrom {
-            return "امسح رمز QR لإيقافه\nوبيوصل لـ\(AppModel.buddyName(from)) إنك صحيت"
-        }
         return model.isFollowUpRing
             ? "ما أكّدت إنك صاحي خلال ٥ دقائق.\nامسح الرمز مرة أخرى"
             : "الطريقة الوحيدة للإيقاف:\nامسح رمز QR المطبوع"

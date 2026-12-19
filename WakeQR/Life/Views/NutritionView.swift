@@ -1,0 +1,417 @@
+import SwiftUI
+
+/// Daily nutrition: macro bars, five meals, water, supplements, templates, preferences.
+struct NutritionView: View {
+    @EnvironmentObject private var life: LifeStore
+    @State private var date = Calendar.current.startOfDay(for: Date())
+    @State private var adding: MealSlot?
+    @State private var editingFood: (slot: MealSlot, item: FoodItem)?
+    @State private var templateFor: MealSlot?
+    @State private var templateName = ""
+    @State private var copyFailed = false
+
+    var body: some View {
+        let t = life.data.targets
+        let m = life.macros(on: date)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    DateStrip(date: $date)
+
+                    CardBox {
+                        MacroBar(label: "السعرات", value: m.kcal, target: t.calories, unit: "kcal", tint: .orange)
+                        MacroBar(label: "البروتين", value: m.protein, target: t.protein, unit: "غ", tint: Theme.protein)
+                        MacroBar(label: "الكربوهيدرات", value: m.carbs, target: t.carbs, unit: "غ", tint: Theme.carbs)
+                        MacroBar(label: "الدهون", value: m.fat, target: t.fat, unit: "غ", tint: Theme.fat)
+                    }
+
+                    waterCard
+                    supplementsRow
+
+                    ForEach(life.visibleSlots()) { slot in mealCard(slot) }
+
+                    NavigationLink { FoodPreferencesView() } label: {
+                        CardBox {
+                            HStack {
+                                Image(systemName: "heart.text.square.fill").foregroundStyle(Theme.nutrition)
+                                Text("الأكل اللي بحبه واللي ما بحبه")
+                                Spacer()
+                                Image(systemName: "chevron.left").foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 30)
+            }
+            .background(Theme.bg.ignoresSafeArea())
+            .navigationTitle("التغذية")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu {
+                        NavigationLink { FoodLibraryView() } label: { Label("أكلاتي المحفوظة", systemImage: "books.vertical") }
+                        NavigationLink { TemplatesView() } label: { Label("قوالب الوجبات", systemImage: "square.stack") }
+                        Toggle("دمج سناك ١ مع الفطور", isOn: $life.data.mergeSnackWithBreakfast)
+                    } label: { Image(systemName: "ellipsis.circle").font(.title3) }
+                }
+            }
+            .sheet(item: $adding) { slot in AddFoodSheet(slot: slot, date: date) }
+            .sheet(isPresented: Binding(get: { editingFood != nil }, set: { if !$0 { editingFood = nil } })) {
+                if let e = editingFood {
+                    FoodEditor(food: e.item, title: "تعديل") { updated in
+                        var items = life.meal(e.slot, on: date)
+                        if let i = items.firstIndex(where: { $0.id == updated.id }) { items[i] = updated }
+                        life.setMeal(e.slot, on: date, items)
+                    }
+                }
+            }
+            .alert("احفظ الوجبة كقالب", isPresented: Binding(get: { templateFor != nil }, set: { if !$0 { templateFor = nil } })) {
+                TextField("اسم القالب", text: $templateName)
+                Button("حفظ") {
+                    if let slot = templateFor {
+                        life.saveTemplate(name: templateName.isEmpty ? slot.label : templateName, items: life.meal(slot, on: date))
+                    }
+                    templateName = ""
+                }
+                Button("إلغاء", role: .cancel) { templateName = "" }
+            }
+            .alert("ما لقيت هاي الوجبة بيوم قبل", isPresented: $copyFailed) { Button("تمام") {} }
+        }
+    }
+
+    private var waterCard: some View {
+        let water = life.day(date).water
+        let target = life.data.targets.waterGlasses
+        return CardBox {
+            HStack {
+                Image(systemName: "drop.fill").foregroundStyle(.cyan)
+                Text("المي").font(.headline)
+                Spacer()
+                Text("\(water) / \(target) كاسات").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                Button { life.updateDay(date) { $0.water = max(0, $0.water - 1) } } label: { Image(systemName: "minus.circle") }
+                Button { life.updateDay(date) { $0.water += 1 } } label: { Image(systemName: "plus.circle.fill") }
+            }
+            .font(.title3)
+            HStack(spacing: 4) {
+                ForEach(0..<max(target, 1), id: \.self) { i in
+                    Capsule().fill(i < water ? Color.cyan : Color(white: 0.22)).frame(height: 6)
+                }
+            }
+        }
+    }
+
+    /// One-tap adds for the supplements in the food library.
+    private var supplementsRow: some View {
+        let sup = life.data.foodLibrary.filter { $0.name.contains("Whey") || $0.name.contains("كرياتين") || $0.name.localizedCaseInsensitiveContains("creatine") }
+        return Group {
+            if !sup.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(sup) { f in
+                            let taken = life.day(date).meals.values.flatMap { $0 }.contains { $0.name == f.name }
+                            Button {
+                                life.addFood(f, to: .snack2, on: date)
+                            } label: {
+                                Label(f.name, systemImage: taken ? "checkmark.circle.fill" : "plus.circle")
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 12).padding(.vertical, 8)
+                                    .background(Capsule().fill(taken ? Theme.nutrition.opacity(0.25) : Theme.card))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func mealCard(_ slot: MealSlot) -> some View {
+        let items = life.meal(slot, on: date)
+        let mm = Macros.of(items)
+        let title = slot == .breakfast && life.data.mergeSnackWithBreakfast ? "الفطور + سناك" : slot.label
+        return CardBox {
+            HStack {
+                Image(systemName: slot.icon).foregroundStyle(Theme.nutrition)
+                Text(title).font(.headline)
+                Spacer()
+                Text("\(fmt(mm.kcal, 0)) kcal · \(fmt(mm.protein, 0))غ بروتين")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Menu {
+                    Button { adding = slot } label: { Label("زيد أكلة", systemImage: "plus") }
+                    Button { if !life.copyPreviousMeal(slot, to: date) { copyFailed = true } } label: {
+                        Label("انسخ من آخر يوم", systemImage: "doc.on.doc")
+                    }
+                    if !items.isEmpty {
+                        Button { templateFor = slot } label: { Label("احفظها قالب", systemImage: "square.and.arrow.down") }
+                        Button(role: .destructive) { life.setMeal(slot, on: date, []) } label: { Label("فضّي الوجبة", systemImage: "trash") }
+                    }
+                } label: { Image(systemName: "ellipsis.circle").font(.title3) }
+            }
+            ForEach(items) { f in
+                HStack(spacing: 10) {
+                    Thumb(file: f.imageFile, icon: "fork.knife", tint: Theme.nutrition, size: 38)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(f.name).font(.subheadline.weight(.semibold))
+                        Text("\(fmt(f.grams, 0)) غ · \(fmt(f.kcal, 0)) kcal · ب \(fmt(f.protein, 0)) · ك \(fmt(f.carbs, 0)) · د \(fmt(f.fat, 0))")
+                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if let bad = life.dislikedMatch(f.name) {
+                        Image(systemName: "hand.thumbsdown.fill").foregroundStyle(.orange).help(bad)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { editingFood = (slot, f) }
+                .contextMenu {
+                    Button { editingFood = (slot, f) } label: { Label("عدّل", systemImage: "pencil") }
+                    Button { life.saveToLibrary(f) } label: { Label("احفظها بأكلاتي", systemImage: "books.vertical") }
+                    Button(role: .destructive) {
+                        life.setMeal(slot, on: date, items.filter { $0.id != f.id })
+                    } label: { Label("احذف", systemImage: "trash") }
+                }
+            }
+            if items.isEmpty {
+                Button { adding = slot } label: {
+                    Label("زيد أكل", systemImage: "plus").font(.subheadline)
+                }
+            }
+        }
+    }
+}
+
+/// Pick from saved foods or templates, or type a new one.
+struct AddFoodSheet: View {
+    @EnvironmentObject private var life: LifeStore
+    @Environment(\.dismiss) private var dismiss
+    let slot: MealSlot
+    let date: Date
+    @State private var newFood = false
+    @State private var search = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Button { newFood = true } label: { Label("أكلة جديدة (اكتب القيم)", systemImage: "square.and.pencil") }
+                }
+                if !life.data.mealTemplates.isEmpty {
+                    Section("القوالب") {
+                        ForEach(life.data.mealTemplates) { tpl in
+                            Button {
+                                life.setMeal(slot, on: date, life.meal(slot, on: date) + tpl.items.map { $0.copy() })
+                                dismiss()
+                            } label: {
+                                HStack {
+                                    Text(tpl.name)
+                                    Spacer()
+                                    Text("\(fmt(Macros.of(tpl.items).kcal, 0)) kcal").foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+                Section("أكلاتي المحفوظة") {
+                    ForEach(filtered) { f in
+                        Button {
+                            life.addFood(f, to: slot, on: date)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 10) {
+                                Thumb(file: f.imageFile, icon: "fork.knife", tint: Theme.nutrition, size: 34)
+                                VStack(alignment: .leading) {
+                                    Text(f.name)
+                                    Text("\(fmt(f.grams, 0)) غ · \(fmt(f.kcal, 0)) kcal").font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if life.dislikedMatch(f.name) != nil {
+                                    Image(systemName: "hand.thumbsdown.fill").foregroundStyle(.orange)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if life.data.foodLibrary.isEmpty {
+                        Text("لسا ما حفظت أكلات. أي أكلة جديدة بتنحفظ هون تلقائيًا.").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .searchable(text: $search, prompt: "دوّر")
+            .navigationTitle("زيد على \(slot.label)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } } }
+            .sheet(isPresented: $newFood) {
+                FoodEditor(food: FoodItem(name: ""), title: "أكلة جديدة") { f in
+                    life.saveToLibrary(f)
+                    life.addFood(f, to: slot, on: date)
+                    dismiss()
+                }
+            }
+        }
+    }
+
+    private var filtered: [FoodItem] {
+        search.isEmpty ? life.data.foodLibrary : life.data.foodLibrary.filter { $0.name.localizedCaseInsensitiveContains(search) }
+    }
+}
+
+/// Grams + values per 100 g; the totals update live.
+struct FoodEditor: View {
+    @EnvironmentObject private var life: LifeStore
+    @Environment(\.dismiss) private var dismiss
+    @State var food: FoodItem
+    let title: String
+    let onSave: (FoodItem) -> Void
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("اسم الأكلة", text: $food.name)
+                    if let bad = life.dislikedMatch(food.name) {
+                        Label("هاي من الأكلات اللي ما بتحبها (\(bad))", systemImage: "hand.thumbsdown.fill")
+                            .font(.footnote).foregroundStyle(.orange)
+                    }
+                    NumberField(title: "الكمية", value: $food.grams, unit: "غ")
+                }
+                Section {
+                    NumberField(title: "سعرات", value: $food.kcal100, unit: "kcal")
+                    NumberField(title: "بروتين", value: $food.protein100, unit: "غ")
+                    NumberField(title: "كربوهيدرات", value: $food.carbs100, unit: "غ")
+                    NumberField(title: "دهون", value: $food.fat100, unit: "غ")
+                } header: { Text("القيم لكل ١٠٠ غ") } footer: {
+                    Text("انسخها من الملصق على العلبة أو من مصدر موثوق. التطبيق ما بيخمّن قيم.")
+                }
+                Section("المجموع لهالكمية") {
+                    HStack {
+                        total("kcal", food.kcal, .orange)
+                        total("بروتين", food.protein, Theme.protein)
+                        total("كربو", food.carbs, Theme.carbs)
+                        total("دهون", food.fat, Theme.fat)
+                    }
+                }
+                Section("صورة") { PhotoField(file: $food.imageFile, icon: "fork.knife") }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("حفظ") { onSave(food); dismiss() }
+                        .disabled(food.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+    }
+
+    private func total(_ label: String, _ v: Double, _ tint: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(fmt(v, 0)).font(.headline.monospacedDigit()).foregroundStyle(tint)
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+struct FoodLibraryView: View {
+    @EnvironmentObject private var life: LifeStore
+    @State private var editing: FoodItem?
+    @State private var adding = false
+
+    var body: some View {
+        List {
+            ForEach(life.data.foodLibrary) { f in
+                HStack(spacing: 10) {
+                    Thumb(file: f.imageFile, icon: "fork.knife", tint: Theme.nutrition, size: 36)
+                    VStack(alignment: .leading) {
+                        Text(f.name)
+                        Text("لكل ١٠٠غ: \(fmt(f.kcal100, 0)) kcal · ب \(fmt(f.protein100)) · ك \(fmt(f.carbs100)) · د \(fmt(f.fat100))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { editing = f }
+            }
+            .onDelete { life.data.foodLibrary.remove(atOffsets: $0) }
+        }
+        .navigationTitle("أكلاتي المحفوظة")
+        .toolbar { Button { adding = true } label: { Image(systemName: "plus") } }
+        .sheet(item: $editing) { f in
+            FoodEditor(food: f, title: "تعديل") { updated in
+                if let i = life.data.foodLibrary.firstIndex(where: { $0.id == updated.id }) { life.data.foodLibrary[i] = updated }
+            }
+        }
+        .sheet(isPresented: $adding) {
+            FoodEditor(food: FoodItem(name: ""), title: "أكلة جديدة") { life.saveToLibrary($0) }
+        }
+    }
+}
+
+struct TemplatesView: View {
+    @EnvironmentObject private var life: LifeStore
+
+    var body: some View {
+        List {
+            ForEach(life.data.mealTemplates) { tpl in
+                Section {
+                    TextField("اسم القالب", text: Binding(
+                        get: { tpl.name },
+                        set: { n in if let i = life.data.mealTemplates.firstIndex(where: { $0.id == tpl.id }) { life.data.mealTemplates[i].name = n } }))
+                        .font(.headline)
+                    ForEach(tpl.items) { f in
+                        HStack {
+                            Text(f.name)
+                            Spacer()
+                            Text("\(fmt(f.grams, 0)) غ · \(fmt(f.kcal, 0)) kcal").foregroundStyle(.secondary)
+                        }
+                        .font(.subheadline)
+                    }
+                    let m = Macros.of(tpl.items)
+                    Text("المجموع: \(fmt(m.kcal, 0)) kcal · ب \(fmt(m.protein, 0)) · ك \(fmt(m.carbs, 0)) · د \(fmt(m.fat, 0))")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("احذف القالب", role: .destructive) { life.data.mealTemplates.removeAll { $0.id == tpl.id } }
+                }
+            }
+            if life.data.mealTemplates.isEmpty {
+                Text("من أي وجبة: ⋯ ← «احفظها قالب».").foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("قوالب الوجبات")
+    }
+}
+
+struct FoodPreferencesView: View {
+    @EnvironmentObject private var life: LifeStore
+    @State private var newLiked = ""
+    @State private var newDisliked = ""
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(life.data.liked, id: \.self) { Text("👍 \($0)") }
+                    .onDelete { life.data.liked.remove(atOffsets: $0) }
+                HStack {
+                    TextField("زيد أكلة بتحبها", text: $newLiked)
+                    Button("زيد") { add(&life.data.liked, &newLiked) }
+                }
+            } header: { Text("بحبها") }
+            Section {
+                ForEach(life.data.disliked, id: \.self) { Text("👎 \($0)") }
+                    .onDelete { life.data.disliked.remove(atOffsets: $0) }
+                HStack {
+                    TextField("زيد أكلة ما بتحبها", text: $newDisliked)
+                    Button("زيد") { add(&life.data.disliked, &newDisliked) }
+                }
+            } header: { Text("ما بحبها") } footer: {
+                Text("أي أكلة اسمها فيه وحدة من هدول بتطلع جنبها 👎 كتنبيه.")
+            }
+        }
+        .navigationTitle("تفضيلات الأكل")
+    }
+
+    private func add(_ list: inout [String], _ text: inout String) {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        if !t.isEmpty && !list.contains(t) { list.append(t) }
+        text = ""
+    }
+}

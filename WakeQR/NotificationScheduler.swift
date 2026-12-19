@@ -18,7 +18,7 @@ enum NotificationScheduler {
 
     static func scheduleSafetyNet(at fireDate: Date, sound: String) {
         let center = UNUserNotificationCenter.current()
-        center.removeAllPendingNotificationRequests()
+        center.removePendingNotificationRequests(withIdentifiers: alarmIDs)
 
         let content = UNMutableNotificationContent()
         content.title = "استيقظ! ⏰"
@@ -56,9 +56,15 @@ enum NotificationScheduler {
             UNNotificationRequest(identifier: "wakeqr-followup-unlock", content: content, trigger: trigger))
     }
 
+    /// Every identifier the alarm uses. Only these are cleared, so the dashboard's routine
+    /// reminders (prefix "routine-") survive the alarm being set or stopped.
+    static var alarmIDs: [String] {
+        (0..<(burstCount + sustainCount)).map { "wakeqr-net-\($0)" } + ["wakeqr-followup-unlock"]
+    }
+
     static func cancelAll() {
         let center = UNUserNotificationCenter.current()
-        center.removeAllPendingNotificationRequests()
-        center.removeAllDeliveredNotifications()
+        center.removePendingNotificationRequests(withIdentifiers: alarmIDs)
+        center.removeDeliveredNotifications(withIdentifiers: alarmIDs)
     }
 }

@@ -1,0 +1,170 @@
+import XCTest
+@testable import WakeQR
+
+@MainActor
+final class LifeStoreTests: XCTestCase {
+
+    private var url: URL!
+
+    override func setUp() {
+        url = FileManager.default.temporaryDirectory.appendingPathComponent("life-\(UUID().uuidString).json")
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    private func date(_ s: String) -> Date { LifeStore.date(s) }
+
+    func testFirstLaunchHasStarterValues() {
+        let store = LifeStore(fileURL: url)
+        XCTAssertEqual(store.data.targets.heightCm, 182)
+        XCTAssertEqual(store.data.targets.calories, 2600)
+        XCTAssertEqual(store.data.targets.protein, 130)
+        XCTAssertEqual(store.currentWeight.value, 71)
+        XCTAssertFalse(store.currentWeight.logged)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "starter data is written on first launch")
+    }
+
+    func testEverythingSurvivesARelaunch() {
+        let a = LifeStore(fileURL: url)
+        let today = Date()
+        a.setBody(on: today, weight: 70.6)
+        a.addTask("مهمة", priority: .high, on: today)
+        a.addFood(FoodItem(name: "رز", grams: 200, kcal100: 130, protein100: 2.7, carbs100: 28, fat100: 0.3), to: .lunch, on: today)
+        a.data.targets.calories = 2700
+        let ex = a.data.workouts[0].exercises[0]
+        a.saveLog(exerciseID: ex.id, on: today, sets: [SetLog(weight: 40, reps: 10)])
+
+        let b = LifeStore(fileURL: url)
+        XCTAssertEqual(b.data, a.data)
+        XCTAssertEqual(b.currentWeight.value, 70.6)
+        XCTAssertEqual(b.data.targets.calories, 2700)
+        XCTAssertEqual(b.tasks(on: today).first?.title, "مهمة")
+        XCTAssertEqual(b.log(for: ex.id, on: today)?.sets.first?.weight, 40)
+    }
+
+    func testOldFileWithMissingFieldsStillLoads() throws {
+        try #"{"targets":{"heightCm":180,"referenceWeight":70,"calories":2500,"protein":120,"carbs":300,"fat":70,"steps":8000,"waterGlasses":8}}"#
+            .data(using: .utf8)!.write(to: url)
+        let store = LifeStore(fileURL: url)
+        XCTAssertEqual(store.data.targets.calories, 2500)
+        XCTAssertEqual(store.data.week.count, 7)
+        XCTAssertTrue(store.data.routine.isEmpty)
+    }
+
+    func testGymBlockOnlyOnGymDays() {
+        let store = LifeStore(fileURL: url)
+        // Starter week: gym on Sunday, nothing on Monday.
+        let sunday = date("2026-12-20"), monday = date("2026-12-21")
+        XCTAssertEqual(LifeStore.weekday(sunday), 1)
+        XCTAssertTrue(store.timeline(for: sunday).contains { $0.kind == .gym })
+        XCTAssertFalse(store.timeline(for: monday).contains { $0.kind == .gym })
+    }
+
+    func testDayChangesDoNotLeakIntoOtherDays() {
+        let store = LifeStore(fileURL: url)
+        let sunday = date("2026-12-20"), nextSunday = date("2026-12-27")
+        store.updateDay(sunday) { $0.morningWorkout = "سباحة" }
+        XCTAssertEqual(store.morningWorkout(for: sunday), "سباحة")
+        XCTAssertNotEqual(store.morningWorkout(for: nextSunday), "سباحة")
+
+        let quran = store.data.routine.first { $0.title.contains("قرآن") }!
+        store.removeActivity(quran, on: sunday)
+        XCTAssertFalse(store.timeline(for: sunday).contains { $0.id == quran.id })
+        XCTAssertTrue(store.timeline(for: nextSunday).contains { $0.id == quran.id })
+
+        let extra = Activity(title: "دكتور", minute: 600)
+        store.saveActivity(extra, on: sunday, oneOff: true)
+        XCTAssertTrue(store.timeline(for: sunday).contains { $0.id == extra.id })
+        XCTAssertFalse(store.timeline(for: nextSunday).contains { $0.id == extra.id })
+        XCTAssertFalse(store.data.routine.contains { $0.id == extra.id })
+    }
+
+    func testTimelineIsChronological() {
+        let store = LifeStore(fileURL: url)
+        let mins = store.timeline(for: date("2026-12-20")).map(\.minute)
+        XCTAssertEqual(mins, mins.sorted())
+    }
+
+    func testMacrosFollowGrams() {
+        var rice = FoodItem(name: "رز", grams: 100, kcal100: 130, protein100: 2.7, carbs100: 28, fat100: 0.3)
+        XCTAssertEqual(rice.kcal, 130, accuracy: 0.001)
+        rice.grams = 250
+        XCTAssertEqual(rice.kcal, 325, accuracy: 0.001)
+        XCTAssertEqual(rice.carbs, 70, accuracy: 0.001)
+        let m = Macros.of([rice, FoodItem(name: "دجاج", grams: 200, kcal100: 165, protein100: 31)])
+        XCTAssertEqual(m.kcal, 655, accuracy: 0.001)
+        XCTAssertEqual(m.protein, 6.75 + 62, accuracy: 0.001)
+    }
+
+    func testCopyPreviousMeal() {
+        let store = LifeStore(fileURL: url)
+        let d1 = date("2026-12-10"), d2 = date("2026-12-12")
+        store.addFood(FoodItem(name: "تمر", grams: 50), to: .breakfast, on: d1)
+        XCTAssertTrue(store.copyPreviousMeal(.breakfast, to: d2))
+        XCTAssertEqual(store.meal(.breakfast, on: d2).map(\.name), ["تمر"])
+        XCTAssertNotEqual(store.meal(.breakfast, on: d2)[0].id, store.meal(.breakfast, on: d1)[0].id)
+        XCTAssertFalse(store.copyPreviousMeal(.dinner, to: d2))
+    }
+
+    func testOverloadSuggestionOnlyWhenEveryRepWasDone() {
+        let ex = Exercise(name: "بنش", sets: 3, reps: 10, weight: 40)
+        let full = ExerciseLog(day: "2026-12-01", exerciseID: ex.id, sets: Array(repeating: SetLog(weight: 40, reps: 10), count: 3))
+        let short = ExerciseLog(day: "2026-12-01", exerciseID: ex.id,
+                                sets: [SetLog(weight: 40, reps: 10), SetLog(weight: 40, reps: 10), SetLog(weight: 40, reps: 8)])
+        XCTAssertNotNil(LifeStore.overloadSuggestion(exercise: ex, last: full))
+        XCTAssertTrue(LifeStore.overloadSuggestion(exercise: ex, last: full)!.contains("42.5"))
+        XCTAssertNil(LifeStore.overloadSuggestion(exercise: ex, last: short))
+        XCTAssertNil(LifeStore.overloadSuggestion(exercise: ex, last: nil))
+    }
+
+    func testPreviousSessionComparison() {
+        let store = LifeStore(fileURL: url)
+        let ex = store.data.workouts[0].exercises[0]
+        store.saveLog(exerciseID: ex.id, on: date("2026-12-01"), sets: [SetLog(weight: 40, reps: 10)])
+        store.saveLog(exerciseID: ex.id, on: date("2026-12-08"), sets: [SetLog(weight: 42.5, reps: 10)])
+        XCTAssertEqual(store.previousLog(for: ex.id, before: date("2026-12-08"))?.topWeight, 40)
+        XCTAssertEqual(store.logs(for: ex.id).count, 2)
+        // Re-saving the same day replaces, never duplicates.
+        store.saveLog(exerciseID: ex.id, on: date("2026-12-08"), sets: [SetLog(weight: 45, reps: 8)])
+        XCTAssertEqual(store.logs(for: ex.id).count, 2)
+    }
+
+    func testWeeklyAverageAndBodyCorrections() {
+        let store = LifeStore(fileURL: url)
+        store.setBody(on: date("2026-12-01"), weight: 72)
+        store.setBody(on: date("2026-12-02"), weight: 71)
+        store.setBody(on: date("2026-12-02"), waist: 84)
+        XCTAssertEqual(store.bodyEntry(on: date("2026-12-02"))?.weight, 71, "adding waist keeps the weight")
+        XCTAssertEqual(store.weeklyAverage(endingAt: date("2026-12-02"))!, 71.5, accuracy: 0.001)
+        store.setBody(on: date("2026-12-02"), weight: .some(nil), waist: .some(nil))
+        XCTAssertNil(store.bodyEntry(on: date("2026-12-02")))
+    }
+
+    func testOverdueTasksMoveForward() {
+        let store = LifeStore(fileURL: url)
+        store.addTask("قديمة", priority: .low, on: date("2026-12-01"))
+        let today = date("2026-12-05")
+        XCTAssertEqual(store.overdueTasks(before: today).count, 1)
+        store.moveTask(store.overdueTasks(before: today)[0], to: today)
+        XCTAssertEqual(store.tasks(on: today).count, 1)
+        XCTAssertTrue(store.overdueTasks(before: today).isEmpty)
+    }
+
+    func testDislikedFoodWarning() {
+        let store = LifeStore(fileURL: url)
+        XCTAssertEqual(store.dislikedMatch("سلطة بروكلي"), "بروكلي")
+        XCTAssertNil(store.dislikedMatch("رز ودجاج"))
+    }
+
+    func testAlarmQRPayloadUnchanged() {
+        XCTAssertEqual(AppModel.qrPayload, "WAKE_UP_BKBI")
+    }
+
+    func testNumberParsingAcceptsArabicDigits() {
+        XCTAssertEqual(parseNumber("٧١٫٥"), 71.5)
+        XCTAssertEqual(parseNumber("72,3"), 72.3)
+        XCTAssertNil(parseNumber("abc"))
+    }
+}

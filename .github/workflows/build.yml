@@ -2,8 +2,12 @@ name: Build WakeQR IPA
 
 on:
   push:
-    branches: [main]
+    branches: [main, "claude/**"]
+    paths-ignore: ["Ahd/**", ".github/workflows/build-ahd.yml", "previews/**", "**.md"]
   workflow_dispatch:
+
+permissions:
+  contents: write   # lets the run commit fresh screenshots to previews/ on claude/** branches
 
 jobs:
   build:
@@ -13,7 +17,6 @@ jobs:
 
       - name: Select newest Xcode 26
         run: |
-          ls -d /Applications/Xcode*.app || true
           XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
           if [ -z "$XCODE" ]; then
             echo "::error::No Xcode 26 found on this runner"
@@ -31,6 +34,77 @@ jobs:
 
       - name: Generate Xcode project
         run: xcodegen generate
+
+      - name: Pick an iPhone simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devs = [d for rt, ds in json.load(sys.stdin)["devices"].items() if "iOS" in rt for d in ds if d["name"].startswith("iPhone")]
+          pro = [d for d in devs if "Pro" in d["name"] and "Max" not in d["name"]]
+          print((pro or devs)[-1]["udid"])')
+          echo "SIM=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep "$UDID"
+
+      - name: Build for the simulator
+        run: |
+          xcodebuild build-for-testing \
+            -project WakeQR.xcodeproj -scheme WakeQR -configuration Debug \
+            -destination "id=$SIM" -derivedDataPath build-sim \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            > sim-build.log 2>&1 || { python3 tools/annotate_errors.py sim-build.log; exit 1; }
+          tail -5 sim-build.log
+
+      - name: Screenshots of every tab (also checks data survives a relaunch)
+        run: |
+          APP=build-sim/Build/Products/Debug-iphonesimulator/WakeQR.app
+          xcrun simctl boot "$SIM" || true
+          xcrun simctl bootstatus "$SIM" -b
+          xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+          xcrun simctl install "$SIM" "$APP"
+          mkdir -p shots
+          shot() {
+            xcrun simctl terminate "$SIM" com.bkbi.wakeqr 2>/dev/null || true
+            xcrun simctl launch "$SIM" com.bkbi.wakeqr -uiPreview YES -startTab "$2" $3
+            sleep 7
+            xcrun simctl io "$SIM" screenshot "shots/$1.png"
+          }
+          # First launch fills sample history; every later launch reads it back from disk.
+          shot 1-dashboard 1 "-seedDemo YES"
+          shot 0-wakeqr 0
+          shot 2-fitness 2
+          shot 3-nutrition 3
+          shot 4-progress 4
+          ls -la shots
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots
+
+      - name: Commit screenshots to previews/
+        if: startsWith(github.ref_name, 'claude/')
+        run: |
+          BRANCH="${GITHUB_REF_NAME}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin "$BRANCH"
+          git checkout -B preview-update "origin/$BRANCH"
+          mkdir -p previews
+          cp shots/*.png previews/
+          git add previews
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          git commit -m "CI: app screenshots for ${GITHUB_SHA::7} [skip ci]"
+          git push origin "HEAD:$BRANCH" || echo "::warning::Screenshot push skipped (branch moved)"
+
+      - name: Unit tests
+        run: |
+          xcodebuild test-without-building \
+            -project WakeQR.xcodeproj -scheme WakeQR \
+            -destination "id=$SIM" -derivedDataPath build-sim \
+            > test.log 2>&1 || { python3 tools/annotate_errors.py test.log; exit 1; }
+          grep -E "Executed [0-9]+ tests" test.log | tail -1 | sed 's/^/::notice::/'
+          tail -5 test.log
 
       - name: Build (unsigned, device)
         run: |

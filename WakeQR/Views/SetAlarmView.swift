@@ -94,9 +94,6 @@ struct SetAlarmView: View {
                 }
                 .padding(.horizontal, 28)
 
-                BuddyPanel()
-                    .padding(.horizontal, 28)
-
                 Button {
                     model.enterSleepMode()
                 } label: {
