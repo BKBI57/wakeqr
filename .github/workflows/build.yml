@@ -125,7 +125,7 @@ jobs:
           mkdir -p previews
           cp shots/*.png previews/
           cp WakeQR.ipa previews/WakeQR.ipa
-          git add previews
+          git add -f previews
           if git diff --cached --quiet; then echo "No change"; exit 0; fi
           git commit -m "CI: screenshots + IPA for ${GITHUB_SHA::7} [skip ci]"
           git push origin "HEAD:$BRANCH" || echo "::warning::Screenshot push skipped (branch moved)"
