@@ -212,9 +212,6 @@ struct TimelineRow: View {
         switch activity.kind {
         case .morningWorkout, .gym: Theme.fitness
         case .meal: Theme.nutrition
-        case .meal:
-            let names = life.plannedMeal(.breakfast, on: date).map(\.name)
-            if !names.isEmpty { parts.append(names.joined(separator: "، ")) }
         case .weigh: Theme.progress
         case .wake: Theme.calories
         case .normal: Theme.accent
