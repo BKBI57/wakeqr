@@ -15,14 +15,25 @@ struct NutritionView: View {
         let m = life.macros(on: date)
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 20) {
                     DateStrip(date: $date)
 
                     CardBox {
-                        MacroBar(label: "السعرات", value: m.kcal, target: t.calories, unit: "kcal", tint: .orange)
+                        MacroBar(label: "السعرات", value: m.kcal, target: t.calories, unit: "kcal", tint: Theme.calories)
                         MacroBar(label: "البروتين", value: m.protein, target: t.protein, unit: "غ", tint: Theme.protein)
                         MacroBar(label: "الكربوهيدرات", value: m.carbs, target: t.carbs, unit: "غ", tint: Theme.carbs)
                         MacroBar(label: "الدهون", value: m.fat, target: t.fat, unit: "غ", tint: Theme.fat)
+                    }
+
+                    if !life.foodsMissingValues.isEmpty {
+                        NavigationLink { FoodLibraryView() } label: {
+                            Label("\(life.foodsMissingValues.count) أكلات بالخطة لسا بدون قيم — عبّيها من الملصق مرة وحدة",
+                                  systemImage: "info.circle")
+                                .font(.footnote)
+                                .foregroundStyle(Theme.warning)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
                     }
 
                     waterCard
@@ -42,14 +53,15 @@ struct NutritionView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 30)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 32)
             }
             .background(Theme.bg.ignoresSafeArea())
             .navigationTitle("التغذية")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
+                        NavigationLink { MealPlanView() } label: { Label("خطة الأكل للأسبوع", systemImage: "calendar") }
                         NavigationLink { FoodLibraryView() } label: { Label("أكلاتي المحفوظة", systemImage: "books.vertical") }
                         NavigationLink { TemplatesView() } label: { Label("قوالب الوجبات", systemImage: "square.stack") }
                         Toggle("دمج سناك ١ مع الفطور", isOn: $life.data.mergeSnackWithBreakfast)
@@ -85,7 +97,7 @@ struct NutritionView: View {
         let target = life.data.targets.waterGlasses
         return CardBox {
             HStack {
-                Image(systemName: "drop.fill").foregroundStyle(.cyan)
+                Image(systemName: "drop.fill").foregroundStyle(Theme.water)
                 Text("المي").font(.headline)
                 Spacer()
                 Text("\(water) / \(target) كاسات").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
@@ -95,7 +107,7 @@ struct NutritionView: View {
             .font(.title3)
             HStack(spacing: 4) {
                 ForEach(0..<max(target, 1), id: \.self) { i in
-                    Capsule().fill(i < water ? Color.cyan : Color(white: 0.22)).frame(height: 6)
+                    Capsule().fill(i < water ? Theme.water : Theme.track).frame(height: 6)
                 }
             }
         }
@@ -150,15 +162,15 @@ struct NutritionView: View {
             }
             ForEach(items) { f in
                 HStack(spacing: 10) {
-                    Thumb(file: f.imageFile, icon: "fork.knife", tint: Theme.nutrition, size: 38)
+                    Thumb(file: f.imageFile, icon: "fork.knife", tint: Theme.nutrition, size: 34)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(f.name).font(.subheadline.weight(.semibold))
-                        Text("\(fmt(f.grams, 0)) غ · \(fmt(f.kcal, 0)) kcal · ب \(fmt(f.protein, 0)) · ك \(fmt(f.carbs, 0)) · د \(fmt(f.fat, 0))")
+                        Text("\(fmt(f.grams, 0)) غ · \(fmt(f.kcal, 0)) kcal · بروتين \(fmt(f.protein, 0)) غ")
                             .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     }
                     Spacer()
                     if let bad = life.dislikedMatch(f.name) {
-                        Image(systemName: "hand.thumbsdown.fill").foregroundStyle(.orange).help(bad)
+                        Image(systemName: "hand.thumbsdown.fill").foregroundStyle(Theme.warning).help(bad)
                     }
                 }
                 .contentShape(Rectangle())
@@ -172,8 +184,35 @@ struct NutritionView: View {
                 }
             }
             if items.isEmpty {
-                Button { adding = slot } label: {
-                    Label("زيد أكل", systemImage: "plus").font(.subheadline)
+                let planned = life.plannedMeal(slot, on: date)
+                if planned.isEmpty {
+                    Button { adding = slot } label: {
+                        Label("زيد أكل", systemImage: "plus").font(.subheadline)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("الخطة").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        ForEach(planned) { f in
+                            HStack {
+                                Text(f.name).font(.subheadline)
+                                Spacer()
+                                Text("\(fmt(f.grams, 0)) غ").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                            .foregroundStyle(.secondary)
+                        }
+                        HStack {
+                            Button { life.logPlannedMeal(slot, on: date) } label: {
+                                Label("أكلتها", systemImage: "checkmark")
+                                    .font(.subheadline.weight(.semibold))
+                                    .padding(.horizontal, 14).padding(.vertical, 7)
+                                    .background(Capsule().fill(Theme.nutrition.opacity(0.18)))
+                                    .foregroundStyle(Theme.nutrition)
+                            }
+                            .buttonStyle(.plain)
+                            Button { adding = slot } label: { Text("أكلت شي تاني").font(.subheadline) }
+                        }
+                        .padding(.top, 2)
+                    }
                 }
             }
         }
@@ -225,7 +264,7 @@ struct AddFoodSheet: View {
                                 }
                                 Spacer()
                                 if life.dislikedMatch(f.name) != nil {
-                                    Image(systemName: "hand.thumbsdown.fill").foregroundStyle(.orange)
+                                    Image(systemName: "hand.thumbsdown.fill").foregroundStyle(Theme.warning)
                                 }
                             }
                         }
@@ -270,7 +309,7 @@ struct FoodEditor: View {
                     TextField("اسم الأكلة", text: $food.name)
                     if let bad = life.dislikedMatch(food.name) {
                         Label("هاي من الأكلات اللي ما بتحبها (\(bad))", systemImage: "hand.thumbsdown.fill")
-                            .font(.footnote).foregroundStyle(.orange)
+                            .font(.footnote).foregroundStyle(Theme.warning)
                     }
                     NumberField(title: "الكمية", value: $food.grams, unit: "غ")
                 }
@@ -284,7 +323,7 @@ struct FoodEditor: View {
                 }
                 Section("المجموع لهالكمية") {
                     HStack {
-                        total("kcal", food.kcal, .orange)
+                        total("kcal", food.kcal, Theme.calories)
                         total("بروتين", food.protein, Theme.protein)
                         total("كربو", food.carbs, Theme.carbs)
                         total("دهون", food.fat, Theme.fat)
@@ -413,5 +452,136 @@ struct FoodPreferencesView: View {
         let t = text.trimmingCharacters(in: .whitespaces)
         if !t.isEmpty && !list.contains(t) { list.append(t) }
         text = ""
+    }
+}
+
+/// The weekly meal plan: pick a weekday, then the foods (and grams) for each meal.
+struct MealPlanView: View {
+    @EnvironmentObject private var life: LifeStore
+    @State private var weekday = LifeStore.weekday(Date())
+    @State private var addingTo: MealSlot?
+    @State private var copyTo = false
+
+    var body: some View {
+        List {
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(1...7, id: \.self) { wd in
+                            Text(LifeStore.weekdayName(wd))
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 14).padding(.vertical, 8)
+                                .background(Capsule().fill(wd == weekday ? Theme.nutrition : Theme.cardHigh))
+                                .foregroundStyle(wd == weekday ? Color.black : Color.primary)
+                                .onTapGesture { weekday = wd }
+                        }
+                    }
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            }
+
+            ForEach(life.visibleSlots()) { slot in
+                let foods = life.plannedFoods(slot, weekday: weekday)
+                Section {
+                    ForEach(foods) { p in
+                        HStack {
+                            Text(p.name)
+                            Spacer()
+                            NumberField(title: "", value: Binding(
+                                get: { p.grams },
+                                set: { g in
+                                    var list = life.plannedFoods(slot, weekday: weekday)
+                                    if let i = list.firstIndex(where: { $0.id == p.id }) { list[i].grams = g }
+                                    life.setPlannedFoods(slot, weekday: weekday, list)
+                                }), unit: "غ")
+                                .frame(maxWidth: 140)
+                        }
+                    }
+                    .onDelete { idx in
+                        var list = foods
+                        list.remove(atOffsets: idx)
+                        life.setPlannedFoods(slot, weekday: weekday, list)
+                    }
+                    Button { addingTo = slot } label: { Label("زيد", systemImage: "plus").font(.subheadline) }
+                } header: {
+                    let m = Macros.of(life.plannedMeal(slot, on: dateFor(weekday)))
+                    HStack {
+                        Text(slot.label)
+                        Spacer()
+                        Text("\(fmt(m.kcal, 0)) kcal").monospacedDigit()
+                    }
+                }
+            }
+
+            Section {
+                Button("انسخ خطة \(LifeStore.weekdayName(weekday)) لكل الأيام") { copyTo = true }
+            }
+        }
+        .navigationTitle("خطة الأكل")
+        .sheet(item: $addingTo) { slot in
+            PickFoodSheet { f in
+                life.setPlannedFoods(slot, weekday: weekday,
+                                     life.plannedFoods(slot, weekday: weekday) + [PlannedFood(name: f.name, grams: f.grams)])
+            }
+        }
+        .confirmationDialog("الخطة رح تنكتب فوق خطط باقي الأيام", isPresented: $copyTo, titleVisibility: .visible) {
+            Button("انسخ") {
+                let meals = life.weekPlan(weekday).meals
+                for i in 0..<7 { life.data.week[i].meals = meals }
+            }
+        }
+    }
+
+    /// Any date with that weekday (used only to look the plan up).
+    private func dateFor(_ wd: Int) -> Date {
+        let today = Calendar.current.startOfDay(for: Date())
+        let diff = (wd - LifeStore.weekday(today) + 7) % 7
+        return Calendar.current.date(byAdding: .day, value: diff, to: today) ?? today
+    }
+}
+
+/// Choose a saved food, or type a new name (saved with no values for now).
+struct PickFoodSheet: View {
+    @EnvironmentObject private var life: LifeStore
+    @Environment(\.dismiss) private var dismiss
+    let onPick: (FoodItem) -> Void
+    @State private var newName = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("أكلة جديدة") {
+                    HStack {
+                        TextField("الاسم", text: $newName)
+                        Button("زيد") {
+                            let n = newName.trimmingCharacters(in: .whitespaces)
+                            guard !n.isEmpty else { return }
+                            let f = FoodItem(name: n, grams: 100)
+                            life.saveToLibrary(f)
+                            onPick(f)
+                            dismiss()
+                        }
+                    }
+                }
+                Section("أكلاتي المحفوظة") {
+                    ForEach(life.data.foodLibrary) { f in
+                        Button { onPick(f); dismiss() } label: {
+                            HStack {
+                                Text(f.name)
+                                Spacer()
+                                if life.dislikedMatch(f.name) != nil {
+                                    Image(systemName: "hand.thumbsdown.fill").foregroundStyle(Theme.warning)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .navigationTitle("اختار أكلة")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } } }
+        }
     }
 }

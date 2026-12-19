@@ -1,27 +1,44 @@
 import SwiftUI
 
-/// One look for every dashboard screen: black background, soft cards, one accent per section.
+/// One calm look for every dashboard screen: graphite background, soft cards with a hairline,
+/// muted accents (one per section). Change colours here only.
 enum Theme {
-    static let bg = Color.black
-    static let card = Color(white: 0.11)
-    static let cardHigh = Color(white: 0.16)
-    static let accent = Color(red: 0.25, green: 0.78, blue: 0.72)      // dashboard teal
-    static let fitness = Color(red: 1.0, green: 0.55, blue: 0.2)
-    static let nutrition = Color(red: 0.45, green: 0.82, blue: 0.35)
-    static let progress = Color(red: 0.5, green: 0.55, blue: 1.0)
-    static let protein = Color(red: 0.95, green: 0.4, blue: 0.45)
-    static let carbs = Color(red: 0.98, green: 0.75, blue: 0.25)
-    static let fat = Color(red: 0.6, green: 0.5, blue: 0.95)
+    static let bg = Color(hex: 0x0B0C0F)
+    static let card = Color(hex: 0x15171C)
+    static let cardHigh = Color(hex: 0x1E2128)
+    static let hairline = Color.white.opacity(0.06)
+    static let track = Color.white.opacity(0.08)
+    static let accent = Color(hex: 0x6FD3C1)      // My Day (mint)
+    static let fitness = Color(hex: 0xE9A66B)     // amber
+    static let nutrition = Color(hex: 0x8CCB9B)   // sage
+    static let progress = Color(hex: 0x94A3F5)    // periwinkle
+    static let calories = Color(hex: 0xF0B987)
+    static let protein = Color(hex: 0xE88C8C)
+    static let carbs = Color(hex: 0xE6C36F)
+    static let fat = Color(hex: 0xB3A3EE)
+    static let water = Color(hex: 0x7FB8E6)
+    static let steps = Color(hex: 0x7FC8D6)
+    static let waist = Color(hex: 0xE39AB5)
+    static let neutral = Color(hex: 0x9AA3AF)
+    static let warning = Color(hex: 0xE9A66B)
+    static let danger = Color(hex: 0xE88C8C)
+}
+
+extension Color {
+    init(hex: UInt32) {
+        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
 }
 
 struct CardBox<Content: View>: View {
-    var padding: CGFloat = 14
+    var padding: CGFloat = 16
     @ViewBuilder var content: Content
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) { content }
+        VStack(alignment: .leading, spacing: 12) { content }
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.hairline))
     }
 }
 
@@ -30,7 +47,7 @@ struct SectionTitle: View {
     var trailing: AnyView? = nil
     var body: some View {
         HStack {
-            Text(title).font(.title3.bold())
+            Text(title).font(.headline).foregroundStyle(.secondary)
             Spacer()
             if let trailing { trailing }
         }
@@ -57,7 +74,7 @@ struct StatCard: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(tint)
                     .frame(width: 28, height: 28)
-                    .background(Circle().fill(tint.opacity(0.16)))
+                    .background(Circle().fill(tint.opacity(0.12)))
                 Spacer()
                 if let change, abs(change) >= 0.05 {
                     Text((change > 0 ? "▲ " : "▼ ") + fmt(abs(change)))
@@ -76,14 +93,15 @@ struct StatCard: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
-        .padding(12)
-        .frame(width: 128, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+        .padding(14)
+        .frame(width: 140, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.hairline))
     }
 
     private func changeColor(_ c: Double) -> Color {
         guard let upIsGood else { return .secondary }
-        return (c > 0) == upIsGood ? .green : .red
+        return (c > 0) == upIsGood ? Theme.nutrition : Theme.danger
     }
 }
 
@@ -102,16 +120,16 @@ struct MacroBar: View {
                 Spacer()
                 Text("\(fmt(value, 0)) / \(fmt(target, 0)) \(unit)")
                     .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(value > target * 1.1 ? .orange : .secondary)
+                    .foregroundStyle(value > target * 1.1 ? Theme.warning : .secondary)
             }
             GeometryReader { g in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color(white: 0.2))
+                    Capsule().fill(Theme.track)
                     Capsule().fill(tint)
                         .frame(width: g.size.width * min(1, target > 0 ? value / target : 0))
                 }
             }
-            .frame(height: 8)
+            .frame(height: 6)
         }
     }
 }

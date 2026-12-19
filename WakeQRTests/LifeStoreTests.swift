@@ -158,6 +158,32 @@ final class LifeStoreTests: XCTestCase {
         XCTAssertNil(store.dislikedMatch("رز ودجاج"))
     }
 
+    func testWeeklyMealPlanUsesSavedValues() {
+        let store = LifeStore(fileURL: url)
+        let sunday = date("2026-12-20")
+        let planned = store.plannedMeal(.lunch, on: sunday)
+        XCTAssertFalse(planned.isEmpty, "starter plan has a lunch")
+        XCTAssertEqual(planned.first?.kcal, 0, "no invented values")
+        // Fill the label once; every planned day picks it up.
+        let rice = planned[0]
+        var lib = store.data.foodLibrary.first { $0.name == rice.name }!
+        lib.kcal100 = 130
+        store.saveToLibrary(lib)
+        XCTAssertEqual(store.plannedMeal(.lunch, on: sunday)[0].kcal, 130 * rice.grams / 100, accuracy: 0.001)
+        store.logPlannedMeal(.lunch, on: sunday)
+        XCTAssertEqual(store.meal(.lunch, on: sunday).count, planned.count)
+        XCTAssertTrue(store.meal(.lunch, on: date("2026-12-27")).isEmpty, "logging one day doesn't touch another")
+    }
+
+    func testOldFileGetsMealPlanOnce() throws {
+        try #"{"week":[{},{},{},{},{},{},{}]}"#.data(using: .utf8)!.write(to: url)
+        let a = LifeStore(fileURL: url)
+        XCTAssertTrue(a.data.mealPlanSeeded)
+        a.setPlannedFoods(.dinner, weekday: 1, [])
+        let b = LifeStore(fileURL: url)
+        XCTAssertTrue(b.plannedFoods(.dinner, weekday: 1).isEmpty, "user edits are not overwritten")
+    }
+
     func testAlarmQRPayloadUnchanged() {
         XCTAssertEqual(AppModel.qrPayload, "WAKE_UP_BKBI")
     }

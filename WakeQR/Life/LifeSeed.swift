@@ -72,7 +72,36 @@ extension LifeStore {
             FoodItem(name: "Critical Whey شوكولاتة (سكوب)", grams: 30),
             FoodItem(name: "كرياتين Fit Fusion", grams: 5),
         ]
+        applyStarterMealPlan(&d)
         return d
+    }
+
+    static let whey = "Critical Whey شوكولاتة (سكوب)"
+
+    /// A starting week of meals built from the liked foods (lunch biggest, dinner light).
+    /// Names and grams only: the values stay 0 until the user copies them from the label.
+    static func applyStarterMealPlan(_ d: inout LifeData) {
+        d.mealPlanSeeded = true
+        let names = ["خبز عادي", "حليب كامل الدسم", "تمر", "مكسرات", "فواكه", "رز", "صدر دجاج", "بطاطا", "ساندويش دجاج", "فشار"]
+        for n in names where !d.foodLibrary.contains(where: { $0.name == n }) {
+            d.foodLibrary.append(FoodItem(name: n, grams: 100))
+        }
+        if !d.foodLibrary.contains(where: { $0.name == whey }) { d.foodLibrary.append(FoodItem(name: whey, grams: 30)) }
+
+        func p(_ n: String, _ g: Double) -> PlannedFood { PlannedFood(name: n, grams: g) }
+        for i in 0..<7 where d.week[i].meals.isEmpty {
+            d.week[i].meals = [
+                MealSlot.breakfast.rawValue: [p("خبز عادي", 100), p("حليب كامل الدسم", 250), p("تمر", 30)],
+                MealSlot.snack1.rawValue: [p("مكسرات", 30), p("فواكه", 150)],
+                MealSlot.lunch.rawValue: i % 2 == 0
+                    ? [p("رز", 250), p("صدر دجاج", 200)]
+                    : [p("بطاطا", 300), p("صدر دجاج", 200)],
+                MealSlot.snack2.rawValue: [p(whey, 30), p("حليب كامل الدسم", 250)],
+                MealSlot.dinner.rawValue: i == 5
+                    ? [p("ساندويش دجاج", 200), p("فشار", 40)]
+                    : [p("ساندويش دجاج", 200)],
+            ]
+        }
     }
 }
 
@@ -94,21 +123,25 @@ extension LifeStore {
             d.body.append(e)
         }
 
-        d.foodLibrary += [
-            FoodItem(name: "رز أبيض مطبوخ", grams: 200, kcal100: 130, protein100: 2.7, carbs100: 28, fat100: 0.3),
-            FoodItem(name: "صدر دجاج مشوي", grams: 180, kcal100: 165, protein100: 31, carbs100: 0, fat100: 3.6),
-            FoodItem(name: "خبز عربي", grams: 90, kcal100: 275, protein100: 9, carbs100: 55, fat100: 1.2),
-            FoodItem(name: "حليب كامل الدسم", grams: 300, kcal100: 61, protein100: 3.2, carbs100: 4.8, fat100: 3.3),
-            FoodItem(name: "تمر", grams: 50, kcal100: 282, protein100: 2.5, carbs100: 75, fat100: 0.4),
+        // Sample label values (CI screenshots only).
+        let sample: [String: (Double, Double, Double, Double)] = [
+            "رز": (130, 2.7, 28, 0.3), "صدر دجاج": (165, 31, 0, 3.6), "خبز عادي": (275, 9, 55, 1.2),
+            "حليب كامل الدسم": (61, 3.2, 4.8, 3.3), "تمر": (282, 2.5, 75, 0.4), "بطاطا": (87, 1.9, 20, 0.1),
         ]
+        for i in d.foodLibrary.indices {
+            if let v = sample[d.foodLibrary[i].name] {
+                d.foodLibrary[i].kcal100 = v.0; d.foodLibrary[i].protein100 = v.1
+                d.foodLibrary[i].carbs100 = v.2; d.foodLibrary[i].fat100 = v.3
+            }
+        }
         let lib = Dictionary(uniqueKeysWithValues: d.foodLibrary.map { ($0.name, $0) })
         func f(_ n: String) -> FoodItem { (lib[n] ?? FoodItem(name: n)).copy() }
         for back in 0...13 {
             var rec = DayRecord()
-            rec.meals["breakfast"] = [f("خبز عربي"), f("حليب كامل الدسم"), f("تمر")]
-            rec.meals["lunch"] = [f("رز أبيض مطبوخ"), f("صدر دجاج مشوي")]
+            rec.meals["breakfast"] = [f("خبز عادي"), f("حليب كامل الدسم"), f("تمر")]
+            rec.meals["lunch"] = [f("رز"), f("صدر دجاج")]
             if back > 0 {
-                rec.meals["dinner"] = [f("خبز عربي"), f("صدر دجاج مشوي")]
+                rec.meals["dinner"] = [f("خبز عادي"), f("صدر دجاج")]
                 rec.water = 6 + back % 3
                 rec.done = d.routine.filter { _ in Bool.random() || back % 2 == 0 }.map(\.id)
             } else {

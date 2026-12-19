@@ -82,21 +82,6 @@ jobs:
           name: screenshots
           path: shots
 
-      - name: Commit screenshots to previews/
-        if: startsWith(github.ref_name, 'claude/')
-        run: |
-          BRANCH="${GITHUB_REF_NAME}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin "$BRANCH"
-          git checkout -B preview-update "origin/$BRANCH"
-          mkdir -p previews
-          cp shots/*.png previews/
-          git add previews
-          if git diff --cached --quiet; then echo "No change"; exit 0; fi
-          git commit -m "CI: app screenshots for ${GITHUB_SHA::7} [skip ci]"
-          git push origin "HEAD:$BRANCH" || echo "::warning::Screenshot push skipped (branch moved)"
-
       - name: Unit tests
         run: |
           xcodebuild test-without-building \
@@ -128,6 +113,22 @@ jobs:
           cp -R "$APP" Payload/
           zip -qry WakeQR.ipa Payload
           ls -la WakeQR.ipa
+
+      - name: Commit screenshots and the IPA to previews/
+        if: startsWith(github.ref_name, 'claude/')
+        run: |
+          BRANCH="${GITHUB_REF_NAME}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin "$BRANCH"
+          git checkout -B preview-update "origin/$BRANCH"
+          mkdir -p previews
+          cp shots/*.png previews/
+          cp WakeQR.ipa previews/WakeQR.ipa
+          git add previews
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          git commit -m "CI: screenshots + IPA for ${GITHUB_SHA::7} [skip ci]"
+          git push origin "HEAD:$BRANCH" || echo "::warning::Screenshot push skipped (branch moved)"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4

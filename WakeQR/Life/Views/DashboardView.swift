@@ -13,15 +13,15 @@ struct DashboardView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 24) {
                     DateStrip(date: $date)
-                    statsRow
-                    dayFocus
+                    summary
                     timeline
                     TasksCard(date: date)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 30)
+                .padding(.horizontal, 20)
+                .padding(.top, 4)
+                .padding(.bottom, 32)
             }
             .background(Theme.bg.ignoresSafeArea())
             .navigationTitle("يومي")
@@ -29,6 +29,8 @@ struct DashboardView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
                         Button { newOneOff = true } label: { Label("نشاط لهاليوم بس", systemImage: "plus") }
+                        Button { showDayPlan = true } label: { Label("تعديل خطة هاليوم", systemImage: "slider.horizontal.3") }
+                        Button { showStats = true } label: { Label("الوزن والأهداف", systemImage: "scalemass") }
                         NavigationLink { RoutineManagerView() } label: { Label("الروتين الثابت", systemImage: "list.bullet") }
                         NavigationLink { WeekView() } label: { Label("جدول الأسبوع", systemImage: "calendar") }
                     } label: { Image(systemName: "plus.circle.fill").font(.title3) }
@@ -45,72 +47,40 @@ struct DashboardView: View {
         }
     }
 
-    // MARK: Stats
+    // MARK: Summary — three numbers only; details live in the other tabs.
 
-    private var statsRow: some View {
-        let t = life.data.targets
+    private var summary: some View {
         let weight = life.currentWeight
         let wChange = life.latestAndChange { $0.weight }?.1
-        let waist = life.latestAndChange { $0.waist }
-        let steps = life.bodyEntry(on: date)?.steps
-        let m = life.macros(on: date)
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                StatCard(icon: "scalemass.fill", value: fmt(weight.value), unit: "كغ", label: "الوزن",
-                         change: wChange, note: weight.logged ? nil : "مبدئي")
-                StatCard(icon: "ruler.fill", value: fmt(t.heightCm, 0), unit: "سم", label: "الطول", tint: .cyan)
-                StatCard(icon: "flame.fill", value: fmt(m.kcal, 0), unit: "kcal", label: "سعرات / \(fmt(t.calories, 0))", tint: .orange)
-                StatCard(icon: "bolt.heart.fill", value: fmt(m.protein, 0), unit: "غ", label: "بروتين / \(fmt(t.protein, 0))", tint: Theme.protein)
-                StatCard(icon: "leaf.fill", value: fmt(m.carbs, 0), unit: "غ", label: "كربو / \(fmt(t.carbs, 0))", tint: Theme.carbs)
-                StatCard(icon: "drop.fill", value: fmt(m.fat, 0), unit: "غ", label: "دهون / \(fmt(t.fat, 0))", tint: Theme.fat)
-                StatCard(icon: "figure.walk", value: steps.map { "\($0)" } ?? "—", unit: "خطوة", label: "خطوات / \(t.steps)", tint: .green)
-                StatCard(icon: "circle.dashed", value: waist.map { fmt($0.0) } ?? "—", unit: "سم", label: "الخصر",
-                         tint: .pink, change: waist?.1, upIsGood: false)
-            }
-            .padding(.vertical, 2)
+        let kcal = life.macros(on: date).kcal
+        let c = life.completion(on: date)
+        return HStack(spacing: 10) {
+            mini("scalemass.fill", Theme.progress, fmt(weight.value), "كغ", weight.logged ? "الوزن" : "الوزن (مبدئي)",
+                 change: wChange.map { ($0 > 0 ? "▲ " : "▼ ") + fmt(abs($0)) })
+                .onTapGesture { showStats = true }
+            mini("flame.fill", Theme.calories, fmt(kcal, 0), "kcal", "من \(fmt(life.data.targets.calories, 0))")
+            mini("checkmark.circle.fill", Theme.accent, "\(c.done)/\(c.total)", "", "الروتين")
         }
-        .onTapGesture { showStats = true }
     }
 
-    // MARK: Day focus
-
-    private var dayFocus: some View {
-        let morning = life.morningWorkout(for: date)
-        let gym = life.gymWorkout(for: date)
-        let plan = life.weekPlan(LifeStore.weekday(date))
-        let (done, total) = life.completion(on: date)
-        return CardBox {
+    private func mini(_ icon: String, _ tint: Color, _ value: String, _ unit: String, _ label: String, change: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("خطة \(life.dayLabel(date))").font(.headline)
+                Image(systemName: icon).font(.footnote).foregroundStyle(tint)
                 Spacer()
-                Text("\(done)/\(total) ✓").font(.subheadline.bold().monospacedDigit()).foregroundStyle(Theme.accent)
-                Button("عدّل") { showDayPlan = true }.font(.subheadline)
+                if let change { Text(change).font(.caption2.monospacedDigit()).foregroundStyle(.secondary) }
             }
-            focusRow("figure.run", Theme.fitness, "تمرين الصبح", morning.isEmpty ? "ما في" : morning)
-            if let gym {
-                NavigationLink {
-                    WorkoutSessionView(workout: gym, date: date)
-                } label: {
-                    focusRow("dumbbell.fill", Theme.fitness, "الجيم", "\(gym.name) · \(gym.exercises.count) تمارين", chevron: true)
-                }
-                .buttonStyle(.plain)
-            } else {
-                focusRow("bed.double.fill", .secondary, "الجيم", "راحة")
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value).font(.title3.weight(.semibold).monospacedDigit())
+                if !unit.isEmpty { Text(unit).font(.caption2).foregroundStyle(.secondary) }
             }
-            if !plan.recovery.isEmpty { focusRow("heart.fill", .pink, "استشفاء", plan.recovery) }
-            if !plan.nutrition.isEmpty { focusRow("fork.knife", Theme.nutrition, "أكل", plan.nutrition) }
-            if !plan.priorities.isEmpty { focusRow("star.fill", .yellow, "أولويات", plan.priorities) }
+            .lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
-    }
-
-    private func focusRow(_ icon: String, _ tint: Color, _ title: String, _ value: String, chevron: Bool = false) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon).foregroundStyle(tint).frame(width: 22)
-            Text(title).font(.subheadline).foregroundStyle(.secondary)
-            Spacer()
-            Text(value).font(.subheadline.weight(.semibold)).multilineTextAlignment(.trailing)
-            if chevron { Image(systemName: "chevron.left").font(.caption).foregroundStyle(.secondary) }
-        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.hairline))
         .contentShape(Rectangle())
     }
 
@@ -150,17 +120,19 @@ struct DateStrip: View {
                     let c = life.completion(on: d)
                     Button { date = d } label: {
                         VStack(spacing: 4) {
-                            Text(shortLabel(d)).font(.caption.bold())
+                            Text(shortLabel(d)).font(.caption2.weight(.semibold))
                             Text(d.formatted(.dateTime.day().locale(Locale(identifier: "en"))))
-                                .font(.title3.bold().monospacedDigit())
+                                .font(.headline.monospacedDigit())
                             Circle()
                                 .fill(c.total > 0 && c.done == c.total ? Theme.accent : (c.done > 0 ? Theme.accent.opacity(0.4) : .clear))
                                 .frame(width: 6, height: 6)
                         }
-                        .frame(width: 58, height: 72)
+                        .frame(width: 52, height: 64)
                         .foregroundStyle(selected ? .black : .primary)
                         .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .fill(selected ? Theme.accent : Theme.card))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(selected ? .clear : Theme.hairline))
                     }
                     .buttonStyle(.plain)
                 }
@@ -193,14 +165,14 @@ struct TimelineRow: View {
                     .foregroundStyle(done ? Theme.accent : .secondary)
                     .frame(width: 44)
                 Rectangle()
-                    .fill(isLast ? Color.clear : Color(white: 0.22))
+                    .fill(isLast ? Color.clear : Theme.track)
                     .frame(width: 2)
                     .frame(maxHeight: .infinity)
                     .padding(.top, 4)
             }
 
             HStack(spacing: 12) {
-                Thumb(file: activity.imageFile, icon: activity.icon, tint: tint, size: 42)
+                Thumb(file: activity.imageFile, icon: activity.icon, tint: tint, size: 36)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(activity.title)
                         .font(.subheadline.weight(.semibold))
@@ -211,13 +183,15 @@ struct TimelineRow: View {
                 Spacer(minLength: 4)
                 Button { life.toggleDone(activity, on: date) } label: {
                     Image(systemName: done ? "checkmark.circle.fill" : (skipped ? "forward.circle" : "circle"))
-                        .font(.title2)
-                        .foregroundStyle(done ? Theme.accent : .secondary)
+                        .font(.title3)
+                        .foregroundStyle(done ? Theme.accent : Color.white.opacity(0.25))
                 }
                 .buttonStyle(.plain)
             }
-            .padding(10)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.hairline))
             .opacity(skipped ? 0.55 : 1)
             .contentShape(Rectangle())
             .onTapGesture(perform: onEdit)
@@ -238,8 +212,11 @@ struct TimelineRow: View {
         switch activity.kind {
         case .morningWorkout, .gym: Theme.fitness
         case .meal: Theme.nutrition
+        case .meal:
+            let names = life.plannedMeal(.breakfast, on: date).map(\.name)
+            if !names.isEmpty { parts.append(names.joined(separator: "، ")) }
         case .weigh: Theme.progress
-        case .wake: .orange
+        case .wake: Theme.calories
         case .normal: Theme.accent
         }
     }
@@ -252,12 +229,14 @@ struct TimelineRow: View {
             if !m.isEmpty { parts.append(m) }
         case .gym:
             if let g = life.gymWorkout(for: date) { parts.append(g.name) }
+        case .meal:
+            let names = life.plannedMeal(.breakfast, on: date).map(\.name)
+            if !names.isEmpty { parts.append(names.joined(separator: "، ")) }
         case .weigh:
             if let w = life.bodyEntry(on: date)?.weight { parts.append("\(fmt(w)) كغ ✓") }
         default:
             break
         }
-        if !activity.details.isEmpty && activity.kind == .normal { parts.append(activity.details) }
         if life.isExtra(activity, on: date) { parts.append("لهاليوم بس") }
         if activity.reminder { parts.append("🔔") }
         return parts.joined(separator: " · ")

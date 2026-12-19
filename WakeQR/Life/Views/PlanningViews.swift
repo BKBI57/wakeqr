@@ -123,7 +123,7 @@ struct RoutineManagerView: View {
                             Text("\(a.timeText) · \(a.duration) د · \(days(a))").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        if a.reminder { Image(systemName: "bell.fill").font(.caption).foregroundStyle(.orange) }
+                        if a.reminder { Image(systemName: "bell.fill").font(.caption).foregroundStyle(Theme.warning) }
                     }
                     .contentShape(Rectangle())
                     .onTapGesture { editing = a }
@@ -174,9 +174,9 @@ struct WeekView: View {
                             }
                             row("figure.run", Theme.fitness, p.morningWorkout.isEmpty ? "—" : p.morningWorkout)
                             row("dumbbell.fill", Theme.fitness, life.workout(p.gymWorkoutID)?.name ?? "بدون جيم")
-                            if !p.recovery.isEmpty { row("heart.fill", .pink, p.recovery) }
+                            if !p.recovery.isEmpty { row("heart.fill", Theme.waist, p.recovery) }
                             if !p.nutrition.isEmpty { row("fork.knife", Theme.nutrition, p.nutrition) }
-                            if !p.priorities.isEmpty { row("star.fill", .yellow, p.priorities) }
+                            if !p.priorities.isEmpty { row("star.fill", Theme.carbs, p.priorities) }
                         }
                     }
                     .buttonStyle(.plain)
@@ -310,7 +310,7 @@ struct TasksCard: View {
                 }
                 ForEach(overdue) { t in
                     HStack {
-                        Image(systemName: "exclamationmark.circle").foregroundStyle(.orange)
+                        Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.warning)
                         Text(t.title).font(.subheadline)
                         Spacer()
                         Button("لليوم") { life.moveTask(t, to: date) }.font(.caption.bold())
@@ -368,8 +368,8 @@ struct TasksCard: View {
         Text(p.label)
             .font(.caption2.bold())
             .padding(.horizontal, 7).padding(.vertical, 3)
-            .background(Capsule().fill([Color.gray, .orange, .red][p.rawValue].opacity(0.25)))
-            .foregroundStyle([Color.gray, .orange, .red][p.rawValue])
+            .background(Capsule().fill([Theme.neutral, Theme.warning, Theme.danger][p.rawValue].opacity(0.25)))
+            .foregroundStyle([Theme.neutral, Theme.warning, Theme.danger][p.rawValue])
     }
 }
 

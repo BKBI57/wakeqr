@@ -20,6 +20,8 @@ final class LifeStore: ObservableObject {
         } else {
             data = LifeStore.starterData()
         }
+        // Files saved by 2.0 get the weekly meal plan once.
+        if !data.mealPlanSeeded { LifeStore.applyStarterMealPlan(&data); save() }
         // Write the starter file once so the first launch persists too.
         if !FileManager.default.fileExists(atPath: fileURL.path) { save() }
     }
@@ -251,6 +253,35 @@ final class LifeStore: ObservableObject {
 
     func addFood(_ f: FoodItem, to slot: MealSlot, on date: Date) {
         updateDay(date) { $0.meals[slot.rawValue, default: []].append(f.copy()) }
+    }
+
+    // MARK: Weekly meal plan
+
+    func plannedFoods(_ slot: MealSlot, weekday wd: Int) -> [PlannedFood] {
+        weekPlan(wd).meals[slot.rawValue] ?? []
+    }
+
+    func setPlannedFoods(_ slot: MealSlot, weekday wd: Int, _ foods: [PlannedFood]) {
+        data.week[(wd - 1 + 7) % 7].meals[slot.rawValue] = foods
+    }
+
+    /// The planned meal for that date as real food items (values from the saved food of the same name).
+    func plannedMeal(_ slot: MealSlot, on date: Date) -> [FoodItem] {
+        plannedFoods(slot, weekday: Self.weekday(date)).map { p in
+            var f = data.foodLibrary.first { $0.name == p.name }?.copy() ?? FoodItem(name: p.name)
+            f.grams = p.grams
+            return f
+        }
+    }
+
+    /// "I ate the plan": copies the planned foods into that day's log.
+    func logPlannedMeal(_ slot: MealSlot, on date: Date) {
+        setMeal(slot, on: date, meal(slot, on: date) + plannedMeal(slot, on: date))
+    }
+
+    /// Saved foods that still have no values (so the plan shows 0 kcal for them).
+    var foodsMissingValues: [FoodItem] {
+        data.foodLibrary.filter { $0.kcal100 == 0 && $0.protein100 == 0 && $0.carbs100 == 0 && $0.fat100 == 0 && !$0.name.contains("كرياتين") }
     }
 
     func macros(on date: Date) -> Macros { Macros.of(day(date).meals.values.flatMap { $0 }) }

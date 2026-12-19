@@ -158,6 +158,14 @@ struct ExerciseLog: Codable, Identifiable, Equatable {
 
 // MARK: Week and day
 
+/// One food in the weekly meal plan. Only name and grams: the values come from the saved
+/// food with the same name, so filling a label in once fixes every planned day.
+struct PlannedFood: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    var grams: Double
+}
+
 /// The recurring plan for one weekday.
 struct WeekdayPlan: Codable, Equatable {
     var morningWorkout = ""
@@ -165,6 +173,20 @@ struct WeekdayPlan: Codable, Equatable {
     var recovery = ""
     var nutrition = ""
     var priorities = ""
+    /// MealSlot.rawValue -> planned foods.
+    var meals: [String: [PlannedFood]] = [:]
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        morningWorkout = try c.decodeIfPresent(String.self, forKey: .morningWorkout) ?? ""
+        gymWorkoutID = try c.decodeIfPresent(UUID.self, forKey: .gymWorkoutID)
+        recovery = try c.decodeIfPresent(String.self, forKey: .recovery) ?? ""
+        nutrition = try c.decodeIfPresent(String.self, forKey: .nutrition) ?? ""
+        priorities = try c.decodeIfPresent(String.self, forKey: .priorities) ?? ""
+        meals = try c.decodeIfPresent([String: [PlannedFood]].self, forKey: .meals) ?? [:]
+    }
 }
 
 /// Everything specific to one calendar day: status, one-off changes, food, water.
@@ -215,6 +237,8 @@ struct LifeData: Codable, Equatable {
     var liked: [String] = []
     var disliked: [String] = []
     var mergeSnackWithBreakfast = false
+    /// true once the starter weekly meal plan has been added (also for files from 2.0).
+    var mealPlanSeeded = false
 
     init() {}
 
@@ -234,5 +258,6 @@ struct LifeData: Codable, Equatable {
         liked = try c.decodeIfPresent([String].self, forKey: .liked) ?? []
         disliked = try c.decodeIfPresent([String].self, forKey: .disliked) ?? []
         mergeSnackWithBreakfast = try c.decodeIfPresent(Bool.self, forKey: .mergeSnackWithBreakfast) ?? false
+        mealPlanSeeded = try c.decodeIfPresent(Bool.self, forKey: .mealPlanSeeded) ?? false
     }
 }

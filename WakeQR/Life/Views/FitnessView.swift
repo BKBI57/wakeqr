@@ -12,7 +12,7 @@ struct FitnessView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 22) {
                     todayCard
                     SectionTitle(title: "الأسبوع")
                     weekStrip
@@ -23,7 +23,7 @@ struct FitnessView: View {
                             .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 20)
                 .padding(.bottom, 30)
             }
             .background(Theme.bg.ignoresSafeArea())
@@ -93,7 +93,7 @@ struct FitnessView: View {
                     }
                     .padding(12)
                     .frame(width: 150, height: 140, alignment: .topLeading)
-                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+                    .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.card))
                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .strokeBorder(isToday ? Theme.fitness : .clear, lineWidth: 2))
                     .onTapGesture { editingDay = wd }
@@ -296,7 +296,7 @@ struct ExerciseLogView: View {
                     Text("هاي أول جلسة مسجّلة لهالتمرين").foregroundStyle(.secondary)
                 }
                 if let tip = LifeStore.overloadSuggestion(exercise: e, last: prev) {
-                    Label(tip, systemImage: "arrow.up.circle.fill").font(.footnote).foregroundStyle(.green)
+                    Label(tip, systemImage: "arrow.up.circle.fill").font(.footnote).foregroundStyle(Theme.nutrition)
                 }
             }
 

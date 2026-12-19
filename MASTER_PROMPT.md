@@ -51,14 +51,10 @@ server and no account: all data lives on the phone.
 
 ## 5. My Day (يومي)
 
-- **Horizontal stat cards:** weight, height, calories, protein, carbs, fat, steps, waist.
-  - Each card has an icon, a big number, a label, and the change since the previous entry.
-  - Tapping the row opens the editor for the day's measurements and all targets.
+- **Kept simple on purpose:** only three small cards (weight, today's calories, routine done/total). The details live in the other tabs.
+  - Tap the weight card to edit the day's measurements and all targets.
 - **Date strip:** yesterday plus the next 6 days. Choosing «بكرا» (tomorrow) is how you plan tomorrow tonight.
-- **Day plan card:**
-  - Morning workout and gym workout, taken from the weekly plan unless that date has its own override.
-  - Recovery, food plan and priorities from the weekly plan.
-  - Shows how many routine items are done.
+- **The + menu:** one-off activity, this day's plan (morning workout / gym override, note), weight and targets, fixed routine, weekly plan.
 - **Routine timeline:**
   - Sorted by time. When two items share a time, the order of the routine list decides.
   - Each item shows time, duration, icon or photo, description and a checkbox.
@@ -84,6 +80,11 @@ server and no account: all data lives on the phone.
 ## 7. Nutrition (التغذية)
 
 - **Targets** (all editable): 2600 kcal, 130 g protein, 350 g carbs, 75 g fat, 8 glasses of water.
+- **Weekly meal plan (Sunday → Saturday), like the workouts:** every weekday has planned foods (name + grams) for each meal.
+  - Values come from the saved food with the same name, so filling a label in once updates every day.
+  - On the day, an empty meal shows its plan with «أكلتها» (log it as planned) or «أكلت شي تاني» (log something else).
+  - Starter plan: breakfast bread + full-fat milk + dates; snack 1 nuts + fruit; lunch rice or potatoes + chicken (the biggest meal); snack 2 whey + milk; dinner a chicken sandwich (light), with popcorn on Friday.
+  - The starter foods have no values (0) until the user fills them in. A notice links to them.
 - **Meals:** الفطور (breakfast), سناك ١ (snack 1), الغدا (lunch), سناك ٢ (snack 2), العشا (dinner). An option merges snack 1 into breakfast.
 - **Food values:**
   - Each food stores its values per 100 g plus a gram amount, so totals update whenever the grams change.
@@ -130,8 +131,9 @@ server and no account: all data lives on the phone.
 
 ## 11. Design system
 
-- Black background. Cards use white at 11%, rounded 18 pt with continuous corners.
-- One accent colour per section: My Day teal, Fitness orange, Nutrition green, Progress indigo. Protein is red, carbs amber, fat violet.
+- Graphite background `#0B0C0F`. Cards `#15171C` with a 6% white hairline, rounded 20 pt. Generous spacing (20 pt side margins, 20–24 pt between sections).
+- Muted accents, all defined in `Theme.swift` only: My Day mint `#6FD3C1`, Fitness amber `#E9A66B`, Nutrition sage `#8CCB9B`, Progress periwinkle `#94A3F5`; calories `#F0B987`, protein `#E88C8C`, carbs `#E6C36F`, fat `#B3A3EE`, water `#7FB8E6`, steps `#7FC8D6`, waist `#E39AB5`.
+- Charts always run left → right in time, even though the app is right-to-left.
 - Icons are SF Symbols, or the user's own photos (meals, foods, exercises, routine blocks).
 - Arabic text everywhere except the "Wake QR" name. Numbers use Western digits; input also accepts Arabic digits and ٫ or , as the decimal mark.
 - Compact horizontal layouts for stats and the week. No long vertical lists of statistics.
@@ -143,7 +145,7 @@ server and no account: all data lives on the phone.
   2. Launches every tab and takes a screenshot. The first launch seeds sample data with `-seedDemo YES`; later launches read it back from disk, which tests persistence.
   3. Commits the screenshots to `previews/`.
   4. Runs `WakeQRTests`.
-  5. Builds the unsigned device IPA as the artifact `WakeQR.ipa`.
+  5. Builds the unsigned device IPA (artifact `WakeQR.ipa`). On `claude/**` branches it commits the screenshots and `previews/WakeQR.ipa`.
 - Launch arguments, used only by CI: `-startTab N` (0 = Wake QR … 4 = Progress), `-seedDemo YES`, `-uiPreview YES` (skips the notification permission prompt).
 - Compile errors show up as annotations on the check run (`tools/annotate_errors.py`).
 

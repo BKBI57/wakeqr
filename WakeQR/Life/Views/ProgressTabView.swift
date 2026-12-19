@@ -15,7 +15,7 @@ struct ProgressTabView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 20) {
                     Picker("المدة", selection: $range) {
                         Text("أسبوعين").tag(14)
                         Text("شهر").tag(30)
@@ -43,7 +43,7 @@ struct ProgressTabView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 20)
                 .padding(.bottom, 30)
             }
             .background(Theme.bg.ignoresSafeArea())
@@ -98,7 +98,7 @@ struct ProgressTabView: View {
                             .symbolSize(18)
                     }
                 }
-                .chartForegroundStyleScale(["الوزن": Theme.progress.opacity(0.55), "معدل ٧ أيام": Color.white])
+                .chartForegroundStyleScale(["الوزن": Theme.progress.opacity(0.55), "معدل ٧ أيام": Color.white.opacity(0.9)])
                 .chartYScale(domain: .automatic(includesZero: false))
                 .frame(height: 200)
                 .environment(\.layoutDirection, .leftToRight)   // time runs left → right
@@ -109,13 +109,13 @@ struct ProgressTabView: View {
     private var waistCard: some View {
         let entries = bodyInRange.filter { $0.waist != nil }
         return CardBox {
-            Label("الخصر (أسبوعيًا)", systemImage: "circle.dashed").font(.headline).foregroundStyle(.pink)
+            Label("الخصر (أسبوعيًا)", systemImage: "circle.dashed").font(.headline).foregroundStyle(Theme.waist)
             if entries.count < 2 {
                 empty("قيس خصرك مرة بالأسبوع على مستوى السرّة.")
             } else {
                 Chart(entries) { e in
-                    LineMark(x: .value("اليوم", LifeStore.date(e.day)), y: .value("سم", e.waist!)).foregroundStyle(.pink)
-                    PointMark(x: .value("اليوم", LifeStore.date(e.day)), y: .value("سم", e.waist!)).foregroundStyle(.pink)
+                    LineMark(x: .value("اليوم", LifeStore.date(e.day)), y: .value("سم", e.waist!)).foregroundStyle(Theme.waist)
+                    PointMark(x: .value("اليوم", LifeStore.date(e.day)), y: .value("سم", e.waist!)).foregroundStyle(Theme.waist)
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
                 .frame(height: 150)
@@ -130,7 +130,7 @@ struct ProgressTabView: View {
         let logged = data.filter { $0.value > 0 }
         return CardBox {
             HStack {
-                Label("الخطوات", systemImage: "figure.walk").font(.headline).foregroundStyle(.green)
+                Label("الخطوات", systemImage: "figure.walk").font(.headline).foregroundStyle(Theme.nutrition)
                 Spacer()
                 if !logged.isEmpty {
                     Text("معدل \(Int(logged.map(\.value).reduce(0, +)) / logged.count)").font(.caption).foregroundStyle(.secondary)
@@ -142,10 +142,10 @@ struct ProgressTabView: View {
                 Chart {
                     ForEach(data) { p in
                         BarMark(x: .value("اليوم", p.date, unit: .day), y: .value("خطوات", p.value))
-                            .foregroundStyle(p.value >= Double(life.data.targets.steps) ? Color.green : Color.green.opacity(0.45))
+                            .foregroundStyle(p.value >= Double(life.data.targets.steps) ? Theme.steps : Theme.steps.opacity(0.4))
                     }
                     RuleMark(y: .value("الهدف", life.data.targets.steps))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(Color.white.opacity(0.35))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4]))
                 }
                 .frame(height: 150)
@@ -173,10 +173,10 @@ struct ProgressTabView: View {
                 Chart {
                     ForEach(data) { p in
                         BarMark(x: .value("اليوم", p.date, unit: .day), y: .value("kcal", p.value))
-                            .foregroundStyle(abs(p.value - target) <= target * 0.1 ? Theme.nutrition : Color.orange.opacity(0.7))
+                            .foregroundStyle(abs(p.value - target) <= target * 0.1 ? Theme.nutrition : Theme.warning.opacity(0.6))
                     }
                     RuleMark(y: .value("الهدف", target))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(Color.white.opacity(0.35))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4]))
                 }
                 .frame(height: 150)
@@ -225,7 +225,7 @@ struct ProgressTabView: View {
                         Text("\(fmt(last)) كغ").font(.subheadline.bold().monospacedDigit())
                         Text("\(last - first >= 0 ? "+" : "")\(fmt(last - first))")
                             .font(.caption.bold().monospacedDigit())
-                            .foregroundStyle(last > first ? .green : .secondary)
+                            .foregroundStyle(last > first ? Theme.nutrition : .secondary)
                         Text("· \(logs.count) جلسات").font(.caption).foregroundStyle(.secondary)
                     }
                 }
