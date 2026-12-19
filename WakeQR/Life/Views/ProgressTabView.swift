@@ -101,6 +101,7 @@ struct ProgressTabView: View {
                 .chartForegroundStyleScale(["الوزن": Theme.progress.opacity(0.55), "معدل ٧ أيام": Color.white])
                 .chartYScale(domain: .automatic(includesZero: false))
                 .frame(height: 200)
+                .environment(\.layoutDirection, .leftToRight)   // time runs left → right
             }
         }
     }
@@ -118,6 +119,7 @@ struct ProgressTabView: View {
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
                 .frame(height: 150)
+                .environment(\.layoutDirection, .leftToRight)   // time runs left → right
             }
         }
     }
@@ -147,6 +149,7 @@ struct ProgressTabView: View {
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4]))
                 }
                 .frame(height: 150)
+                .environment(\.layoutDirection, .leftToRight)   // time runs left → right
             }
         }
     }
@@ -177,6 +180,7 @@ struct ProgressTabView: View {
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4]))
                 }
                 .frame(height: 150)
+                .environment(\.layoutDirection, .leftToRight)   // time runs left → right
                 if !proteins.isEmpty {
                     let avgP = proteins.reduce(0, +) / Double(proteins.count)
                     Text("معدل البروتين: \(fmt(avgP, 0)) / \(fmt(life.data.targets.protein, 0)) غ باليوم")
@@ -199,6 +203,7 @@ struct ProgressTabView: View {
             }
             .chartYScale(domain: 0...100)
             .frame(height: 120)
+            .environment(\.layoutDirection, .leftToRight)   // time runs left → right
         }
     }
 

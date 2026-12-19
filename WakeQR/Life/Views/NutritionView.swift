@@ -135,7 +135,7 @@ struct NutritionView: View {
                 Image(systemName: slot.icon).foregroundStyle(Theme.nutrition)
                 Text(title).font(.headline)
                 Spacer()
-                Text("\(fmt(mm.kcal, 0)) kcal · \(fmt(mm.protein, 0))غ بروتين")
+                Text("بروتين \(fmt(mm.protein, 0)) غ · \(fmt(mm.kcal, 0)) kcal")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 Menu {
                     Button { adding = slot } label: { Label("زيد أكلة", systemImage: "plus") }

@@ -59,10 +59,10 @@ struct DashboardView: View {
                 StatCard(icon: "scalemass.fill", value: fmt(weight.value), unit: "كغ", label: "الوزن",
                          change: wChange, note: weight.logged ? nil : "مبدئي")
                 StatCard(icon: "ruler.fill", value: fmt(t.heightCm, 0), unit: "سم", label: "الطول", tint: .cyan)
-                StatCard(icon: "flame.fill", value: fmt(m.kcal, 0), unit: "/ \(fmt(t.calories, 0))", label: "سعرات", tint: .orange)
-                StatCard(icon: "bolt.heart.fill", value: fmt(m.protein, 0), unit: "/ \(fmt(t.protein, 0)) غ", label: "بروتين", tint: Theme.protein)
-                StatCard(icon: "leaf.fill", value: fmt(m.carbs, 0), unit: "/ \(fmt(t.carbs, 0)) غ", label: "كربوهيدرات", tint: Theme.carbs)
-                StatCard(icon: "drop.fill", value: fmt(m.fat, 0), unit: "/ \(fmt(t.fat, 0)) غ", label: "دهون", tint: Theme.fat)
+                StatCard(icon: "flame.fill", value: fmt(m.kcal, 0), unit: "kcal", label: "سعرات / \(fmt(t.calories, 0))", tint: .orange)
+                StatCard(icon: "bolt.heart.fill", value: fmt(m.protein, 0), unit: "غ", label: "بروتين / \(fmt(t.protein, 0))", tint: Theme.protein)
+                StatCard(icon: "leaf.fill", value: fmt(m.carbs, 0), unit: "غ", label: "كربو / \(fmt(t.carbs, 0))", tint: Theme.carbs)
+                StatCard(icon: "drop.fill", value: fmt(m.fat, 0), unit: "غ", label: "دهون / \(fmt(t.fat, 0))", tint: Theme.fat)
                 StatCard(icon: "figure.walk", value: steps.map { "\($0)" } ?? "—", unit: "خطوة", label: "خطوات / \(t.steps)", tint: .green)
                 StatCard(icon: "circle.dashed", value: waist.map { fmt($0.0) } ?? "—", unit: "سم", label: "الخصر",
                          tint: .pink, change: waist?.1, upIsGood: false)

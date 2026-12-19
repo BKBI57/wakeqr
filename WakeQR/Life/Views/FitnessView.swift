@@ -328,6 +328,7 @@ struct ExerciseLogView: View {
                     }
                     .chartYScale(domain: .automatic(includesZero: false))
                     .frame(height: 180)
+                    .environment(\.layoutDirection, .leftToRight)   // time runs left → right
                 }
             }
         }
