@@ -147,14 +147,14 @@ struct DateStrip: View {
             HStack(spacing: 8) {
                 ForEach(days, id: \.self) { d in
                     let selected = Calendar.current.isDate(d, inSameDayAs: date)
-                    let (done, total) = life.completion(on: d)
+                    let c = life.completion(on: d)
                     Button { date = d } label: {
                         VStack(spacing: 4) {
                             Text(shortLabel(d)).font(.caption.bold())
                             Text(d.formatted(.dateTime.day().locale(Locale(identifier: "en"))))
                                 .font(.title3.bold().monospacedDigit())
                             Circle()
-                                .fill(total > 0 && done == total ? Theme.accent : (done > 0 ? Theme.accent.opacity(0.4) : .clear))
+                                .fill(c.total > 0 && c.done == c.total ? Theme.accent : (c.done > 0 ? Theme.accent.opacity(0.4) : .clear))
                                 .frame(width: 6, height: 6)
                         }
                         .frame(width: 58, height: 72)

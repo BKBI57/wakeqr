@@ -24,7 +24,7 @@ final class LifeStore: ObservableObject {
         if !FileManager.default.fileExists(atPath: fileURL.path) { save() }
     }
 
-    static var defaultURL: URL {
+    nonisolated static var defaultURL: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("life.json")
