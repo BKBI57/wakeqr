@@ -329,6 +329,7 @@ struct GoalRow: View {
     }
 }
 
+@MainActor
 func shortDate(_ key: String) -> String {
     LifeStore.date(key).formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "ar")))
 }
