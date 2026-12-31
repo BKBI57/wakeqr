@@ -16,6 +16,19 @@ struct DashboardView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     DateStrip(date: $date)
                     summary
+                    Top3Card(date: date)
+                    if LifeStore.weekday(date) == 7 && Calendar.current.isDateInToday(date)
+                        && life.review(for: date).isEmpty {
+                        NavigationLink { WeeklyReviewView(saturday: date) } label: {
+                            Label("اليوم السبت: خمس دقايق لمراجعة الأسبوع", systemImage: "calendar.badge.clock")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.goals)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(14)
+                                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.goals.opacity(0.12)))
+                        }
+                        .buttonStyle(.plain)
+                    }
                     timeline
                     TasksCard(date: date)
                 }
@@ -237,5 +250,66 @@ struct TimelineRow: View {
         if life.isExtra(activity, on: date) { parts.append("لهاليوم بس") }
         if activity.reminder { parts.append("🔔") }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// The day's three priorities: the core of the daily page. A goal line under them keeps the
+/// bigger picture in view.
+struct Top3Card: View {
+    @EnvironmentObject private var life: LifeStore
+    let date: Date
+    @State private var texts = ["", "", ""]
+    @FocusState private var focused: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "أهم ٣ أولويات")
+            CardBox(padding: 14) {
+                ForEach(0..<3, id: \.self) { i in
+                    HStack(spacing: 10) {
+                        let done = life.day(date).top3Done[i]
+                        Button { life.toggleTop3(i, on: date) } label: {
+                            Text("\(i + 1)")
+                                .font(.caption.bold())
+                                .frame(width: 24, height: 24)
+                                .background(RoundedRectangle(cornerRadius: 7).fill(done ? Theme.goals : Theme.track))
+                                .foregroundStyle(done ? Color.black : Color.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(texts[i].trimmingCharacters(in: .whitespaces).isEmpty)
+                        TextField(placeholder(i), text: $texts[i])
+                            .font(.subheadline)
+                            .strikethrough(done)
+                            .foregroundStyle(done ? .secondary : .primary)
+                            .focused($focused, equals: i)
+                            .submitLabel(.done)
+                            .onSubmit { commit(i) }
+                    }
+                    if i < 2 { Divider().overlay(Theme.hairline) }
+                }
+                if let line = life.focusLine(for: date) {
+                    Label(line, systemImage: "scope")
+                        .font(.caption)
+                        .foregroundStyle(Theme.goals)
+                        .lineLimit(2)
+                        .padding(.top, 2)
+                }
+            }
+        }
+        .onAppear { texts = life.top3(on: date) }
+        .onChange(of: date) { old, new in
+            for i in 0..<3 where texts[i] != life.top3(on: old)[i] { life.setTop3(i, texts[i], on: old) }
+            texts = life.top3(on: new)
+        }
+        .onChange(of: focused) { old, _ in if let old { commit(old) } }
+        .onDisappear { for i in 0..<3 { commit(i) } }
+    }
+
+    private func placeholder(_ i: Int) -> String {
+        ["أهم شي اليوم", "الثاني", "الثالث"][i]
+    }
+
+    private func commit(_ i: Int) {
+        if texts[i] != life.top3(on: date)[i] { life.setTop3(i, texts[i], on: date) }
     }
 }

@@ -30,12 +30,16 @@ struct ContentView: View {
     }
 }
 
-enum AppTab: Int { case wake = 0, dashboard, fitness, nutrition, progress }
+enum AppTab: Int { case wake = 0, dashboard, goals, ahd, health }
 
+/// Five tabs for three jobs: waking up (Wake QR), planning (يومي + أهدافي), and keeping the
+/// pledge (عهد). Fitness, nutrition and progress live together under الصحة.
 struct RootTabs: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var ahd: AhdStore
     // A launch argument (-startTab N) opens a given tab; used by the CI screenshots.
     @State private var tab = AppTab(rawValue: UserDefaults.standard.integer(forKey: "startTab")) ?? .wake
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView(selection: $tab) {
@@ -46,21 +50,31 @@ struct RootTabs: View {
             .tag(AppTab.wake)
 
             DashboardView()
-                .tabItem { Label("يومي", systemImage: "square.grid.2x2.fill") }
+                .tabItem { Label("يومي", systemImage: "sun.max.fill") }
                 .tag(AppTab.dashboard)
 
-            FitnessView()
-                .tabItem { Label("اللياقة", systemImage: "dumbbell.fill") }
-                .tag(AppTab.fitness)
+            GoalsView()
+                .tabItem { Label("أهدافي", systemImage: "scope") }
+                .tag(AppTab.goals)
 
-            NutritionView()
-                .tabItem { Label("التغذية", systemImage: "fork.knife") }
-                .tag(AppTab.nutrition)
+            AhdRootView()
+                .tabItem { Label("عهد", systemImage: "hand.raised.fill") }
+                .badge(ahd.needsAttention ? Text("!") : nil)
+                .tag(AppTab.ahd)
 
-            ProgressTabView()
-                .tabItem { Label("التقدّم", systemImage: "chart.line.uptrend.xyaxis") }
-                .tag(AppTab.progress)
+            HealthView()
+                .tabItem { Label("الصحة", systemImage: "heart.text.square.fill") }
+                .tag(AppTab.health)
         }
         .tint(Theme.accent)
+        .onAppear { openAhdIfWaiting() }
+        .onChange(of: scenePhase) { _, p in if p == .active { openAhdIfWaiting() } }
+    }
+
+    /// An unpaid debt or unanswered questions open the Ahd tab, like opening the old Ahd app did.
+    private func openAhdIfWaiting() {
+        guard !UserDefaults.standard.bool(forKey: "uiPreview") else { return }
+        ahd.refresh()
+        if ahd.needsAttention { tab = .ahd }
     }
 }

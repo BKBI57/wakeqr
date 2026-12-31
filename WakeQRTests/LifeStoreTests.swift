@@ -193,4 +193,83 @@ final class LifeStoreTests: XCTestCase {
         XCTAssertEqual(parseNumber("72,3"), 72.3)
         XCTAssertNil(parseNumber("abc"))
     }
+
+    // MARK: 3.0 — short routine, goals planner, Ahd
+
+    func testStarterRoutineIsShort() {
+        let store = LifeStore(fileURL: url)
+        XCTAssertEqual(store.data.routine.count, 7)
+        XCTAssertEqual(store.data.routineVersion, 3)
+    }
+
+    func testOldStarterRoutineIsShortenedButEditedOneIsKept() throws {
+        var old = LifeStore.starterData()
+        old.routineVersion = 0
+        old.routine = LifeStore.oldStarterTitles.enumerated().map { Activity(title: $0.element, minute: 300 + $0.offset * 30) }
+        try JSONEncoder().encode(old).write(to: url)
+        XCTAssertEqual(LifeStore(fileURL: url).data.routine.count, 7)
+
+        old.routine.append(Activity(title: "نشاط خاص فيني", minute: 1200))
+        try JSONEncoder().encode(old).write(to: url)
+        XCTAssertEqual(LifeStore(fileURL: url).data.routine.count, LifeStore.oldStarterTitles.count + 1)
+    }
+
+    func testTop3AndGoalsSurviveARelaunch() {
+        let a = LifeStore(fileURL: url)
+        let today = Date()
+        a.setTop3(0, "أهم شي", on: today)
+        a.toggleTop3(0, on: today)
+        a.saveGoal(Goal(title: "هدف الربع", period: Period.quarter(today), steps: [GoalStep(title: "خطوة"), GoalStep(title: "  ")]))
+        a.updateMonth(Period.month(today)) { $0.habits = ["قراءة"] }
+        a.toggleHabit(0, on: today)
+
+        let b = LifeStore(fileURL: url)
+        XCTAssertEqual(b.top3(on: today)[0], "أهم شي")
+        XCTAssertTrue(b.day(today).top3Done[0])
+        let g = b.goals(in: Period.quarter(today))
+        XCTAssertEqual(g.first?.title, "هدف الربع")
+        XCTAssertEqual(g.first?.steps.count, 1, "empty steps are dropped on save")
+        XCTAssertTrue(b.habitDone(0, on: today))
+    }
+
+    func testRemovingAHabitKeepsTheOthersTicks() {
+        let store = LifeStore(fileURL: url)
+        let today = Date(), m = Period.month(today)
+        store.updateMonth(m) { $0.habits = ["أ", "ب", "ج"] }
+        store.toggleHabit(2, on: today)
+        store.removeHabit(0, month: m)
+        XCTAssertEqual(store.month(m).habits, ["ب", "ج"])
+        XCTAssertTrue(store.habitDone(1, on: today), "ج moved from index 2 to 1 with its tick")
+        XCTAssertFalse(store.habitDone(0, on: today))
+    }
+
+    func testWeekEndsOnSaturday() {
+        let wed = date("2026-12-23")
+        XCTAssertEqual(LifeStore.key(LifeStore.saturday(endingWeekOf: wed)), "2026-12-26")
+        XCTAssertEqual(LifeStore.key(LifeStore.saturday(endingWeekOf: date("2026-12-26"))), "2026-12-26")
+        XCTAssertEqual(LifeStore.key(LifeStore.saturday(endingWeekOf: date("2026-12-27"))), "2027-01-02")
+    }
+
+    func testFocusLineRotatesDaily() {
+        let store = LifeStore(fileURL: url)
+        let d = date("2027-01-10")
+        store.saveGoal(Goal(title: "أ", period: Period.quarter(d)))
+        store.saveGoal(Goal(title: "ب", period: Period.quarter(d)))
+        let next = Calendar.current.date(byAdding: .day, value: 1, to: d)!
+        XCTAssertNotNil(store.focusLine(for: d))
+        XCTAssertNotEqual(store.focusLine(for: d), store.focusLine(for: next))
+        XCTAssertNotEqual(FocusQuotes.line(for: d), FocusQuotes.line(for: next))
+    }
+
+    func testQuarterKeys() {
+        XCTAssertEqual(Period.quarter(date("2027-02-15")), "2027-Q1")
+        XCTAssertEqual(Period.quarter(date("2027-11-01")), "2027-Q4")
+        XCTAssertEqual(Period.month(date("2027-03-09")), "2027-03")
+    }
+
+    func testAhdSentenceCheckIsLoose() {
+        XCTAssertTrue(AhdStore.matches("والله لم افعلها", AhdStore.cleanSentence))
+        XCTAssertTrue(AhdStore.isPaidSentence("والله دفعت المبلغ"))
+        XCTAssertFalse(AhdStore.matches("", AhdStore.cleanSentence))
+    }
 }

@@ -19,6 +19,8 @@ enum Theme {
     static let water = Color(hex: 0x7FB8E6)
     static let steps = Color(hex: 0x7FC8D6)
     static let waist = Color(hex: 0xE39AB5)
+    static let goals = Color(hex: 0xE8C468)       // gold, like the paper planner
+    static let ahd = Color(hex: 0xF0A27A)         // warm coral
     static let neutral = Color(hex: 0x9AA3AF)
     static let warning = Color(hex: 0xE9A66B)
     static let danger = Color(hex: 0xE88C8C)

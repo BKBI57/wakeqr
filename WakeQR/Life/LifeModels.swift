@@ -204,6 +204,9 @@ struct DayRecord: Codable, Equatable {
     var meals: [String: [FoodItem]] = [:]
     var water = 0
     var note = ""
+    /// The day's three priorities (goals planner) and which of them are done.
+    var top3: [String] = ["", "", ""]
+    var top3Done: [Bool] = [false, false, false]
 
     init() {}
 
@@ -219,6 +222,10 @@ struct DayRecord: Codable, Equatable {
         meals = try c.decodeIfPresent([String: [FoodItem]].self, forKey: .meals) ?? [:]
         water = try c.decodeIfPresent(Int.self, forKey: .water) ?? 0
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+        top3 = try c.decodeIfPresent([String].self, forKey: .top3) ?? ["", "", ""]
+        top3Done = try c.decodeIfPresent([Bool].self, forKey: .top3Done) ?? [false, false, false]
+        while top3.count < 3 { top3.append("") }
+        while top3Done.count < 3 { top3Done.append(false) }
     }
 }
 
@@ -239,6 +246,10 @@ struct LifeData: Codable, Equatable {
     var mergeSnackWithBreakfast = false
     /// true once the starter weekly meal plan has been added (also for files from 2.0).
     var mealPlanSeeded = false
+    /// The goals planner (vision, yearly/quarterly/monthly goals, habits, reviews).
+    var goals = GoalsData()
+    /// 3 once the long starter routine of 2.x has been swapped for the short one.
+    var routineVersion = 0
 
     init() {}
 
@@ -259,5 +270,7 @@ struct LifeData: Codable, Equatable {
         disliked = try c.decodeIfPresent([String].self, forKey: .disliked) ?? []
         mergeSnackWithBreakfast = try c.decodeIfPresent(Bool.self, forKey: .mergeSnackWithBreakfast) ?? false
         mealPlanSeeded = try c.decodeIfPresent(Bool.self, forKey: .mealPlanSeeded) ?? false
+        goals = try c.decodeIfPresent(GoalsData.self, forKey: .goals) ?? GoalsData()
+        routineVersion = try c.decodeIfPresent(Int.self, forKey: .routineVersion) ?? 0
     }
 }

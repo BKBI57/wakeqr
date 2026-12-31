@@ -71,9 +71,11 @@ jobs:
           # First launch fills sample history; every later launch reads it back from disk.
           shot 1-dashboard 1 "-seedDemo YES"
           shot 0-wakeqr 0
-          shot 2-fitness 2
-          shot 3-nutrition 3
-          shot 4-progress 4
+          shot 2-goals 2
+          shot 3-ahd 3
+          shot 4-fitness 4 "-healthSection 0"
+          shot 5-nutrition 4 "-healthSection 1"
+          shot 6-progress 4 "-healthSection 2"
           ls -la shots
 
       - name: Upload screenshots
@@ -123,8 +125,12 @@ jobs:
           git fetch origin "$BRANCH"
           git checkout -B preview-update "origin/$BRANCH"
           mkdir -p previews
+          rm -f previews/*.png previews/WakeQR-*.ipa
           cp shots/*.png previews/
           cp WakeQR.ipa previews/WakeQR.ipa
+          # A second copy named after the version, so it is clear which build is installed.
+          VERSION=$(grep -m1 'MARKETING_VERSION' project.yml | sed -E 's/.*"([^"]+)".*/\1/')
+          cp WakeQR.ipa "previews/WakeQR-$VERSION.ipa"
           git add -f previews
           if git diff --cached --quiet; then echo "No change"; exit 0; fi
           git commit -m "CI: screenshots + IPA for ${GITHUB_SHA::7} [skip ci]"

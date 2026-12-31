@@ -48,21 +48,8 @@ extension LifeStore {
             d.week[i].recovery = gym[i] == nil ? "إطالة ١٠ د + نوم بدري" : "شاور بعد الجيم + إطالة"
         }
 
-        func at(_ h: Int, _ m: Int) -> Int { h * 60 + m }
-        d.routine = [
-            Activity(title: "الصحيان (WakeQR)", minute: at(4, 45), duration: 5, details: "امسح رمز QR وقوم من الغرفة", icon: "alarm.fill", kind: .wake),
-            Activity(title: "صلاة الفجر", minute: at(4, 50), duration: 15, icon: "moon.haze.fill"),
-            Activity(title: "الحمام والوزن", minute: at(5, 10), duration: 10, details: "الوزن بعد الحمام وقبل الفطور", icon: "scalemass.fill", kind: .weigh),
-            Activity(title: "تمرين الصبح", minute: at(5, 20), duration: 20, details: "حسب جدول الأسبوع", icon: "figure.run", kind: .morningWorkout),
-            Activity(title: "استشفاء وشاور", minute: at(5, 45), duration: 20, icon: "shower.fill"),
-            Activity(title: "قراءة قرآن", minute: at(6, 10), duration: 20, icon: "book.closed.fill"),
-            Activity(title: "صلاة الضحى", minute: at(6, 45), duration: 10, details: "بعد شروق الشمس بربع ساعة تقريبًا", icon: "sun.max.fill"),
-            Activity(title: "تعلّم الإسباني", minute: at(7, 0), duration: 20, icon: "character.bubble.fill"),
-            Activity(title: "الفطور", minute: at(7, 30), duration: 20, icon: "fork.knife", kind: .meal),
-            Activity(title: "تخطيط الشغل وتنفيذه", minute: at(8, 0), duration: 240, details: "ابدأ بأهم مهمة", icon: "briefcase.fill"),
-            Activity(title: "الجيم", minute: at(18, 0), duration: 75, details: "حسب جدول الأسبوع", icon: "dumbbell.fill", kind: .gym),
-            Activity(title: "عشا خفيف وتحضير النوم", minute: at(21, 0), duration: 30, details: "جهّز خطة بكرا", icon: "bed.double.fill"),
-        ]
+        d.routine = shortRoutine()
+        d.routineVersion = 3
 
         d.liked = ["خبز عادي", "رز", "دجاج", "بطاطا", "فشار", "فواكه", "مكسرات", "تمر", "ساندويش", "شيك بروتين شوكولاتة", "حليب كامل الدسم"]
         d.disliked = ["موز", "لبن يوناني", "فليفلة حلوة", "بروكلي", "فاصوليا خضرا", "توست", "بيض مسلوق"]
@@ -74,6 +61,35 @@ extension LifeStore {
         ]
         applyStarterMealPlan(&d)
         return d
+    }
+
+    /// Seven blocks instead of twelve: small things are folded into the block they belong to.
+    static func shortRoutine() -> [Activity] {
+        func at(_ h: Int, _ m: Int) -> Int { h * 60 + m }
+        return [
+            Activity(title: "الصحيان والفجر", minute: at(4, 45), duration: 25, details: "امسح رمز QR، اطلع من الغرفة، وصلّي الفجر", icon: "alarm.fill", kind: .wake),
+            Activity(title: "الوزن وتمرين الصبح", minute: at(5, 10), duration: 45, details: "الوزن بعد الحمام، بعدها تمرين اليوم وشاور", icon: "figure.run", kind: .morningWorkout),
+            Activity(title: "قرآن وإسباني", minute: at(6, 0), duration: 50, details: "قرآن ٢٠ د، الضحى، وإسباني ٢٠ د", icon: "book.closed.fill"),
+            Activity(title: "الفطور", minute: at(7, 0), duration: 20, icon: "fork.knife", kind: .meal),
+            Activity(title: "الشغل", minute: at(8, 0), duration: 240, details: "ابدأ بأول أولوية من أولويات اليوم", icon: "briefcase.fill"),
+            Activity(title: "الجيم", minute: at(18, 0), duration: 75, details: "حسب جدول الأسبوع", icon: "dumbbell.fill", kind: .gym),
+            Activity(title: "عهد وتخطيط بكرا", minute: at(21, 0), duration: 15, details: "جاوب على عهد، واكتب أولويات بكرا الثلاث", icon: "checkmark.seal.fill"),
+        ]
+    }
+
+    /// Titles of the long 2.x starter routine; a routine made only of these was never edited.
+    static let oldStarterTitles: Set<String> = [
+        "الصحيان (WakeQR)", "صلاة الفجر", "الحمام والوزن", "تمرين الصبح", "استشفاء وشاور", "قراءة قرآن",
+        "صلاة الضحى", "تعلّم الإسباني", "الفطور", "تخطيط الشغل وتنفيذه", "الجيم", "عشا خفيف وتحضير النوم",
+    ]
+
+    /// Swaps the long starter routine for the short one, once. A routine the user changed is kept.
+    static func applyShortRoutine(_ d: inout LifeData) {
+        guard d.routineVersion < 3 else { return }
+        if !d.routine.isEmpty && d.routine.allSatisfy({ oldStarterTitles.contains($0.title) }) {
+            d.routine = shortRoutine()
+        }
+        d.routineVersion = 3
     }
 
     static let whey = "Critical Whey شوكولاتة (سكوب)"
@@ -164,6 +180,43 @@ extension LifeStore {
             TaskItem(title: "شراء أكل الأسبوع", day: key(start), priority: .low),
             TaskItem(title: "اجتماع الساعة ١١", day: key(cal.date(byAdding: .day, value: 1, to: start) ?? start), priority: .high),
         ]
+
+        // Goals planner sample (CI screenshots only).
+        let year = Period.year(start), q = Period.quarter(start), m = Period.month(start)
+        d.goals.vision = "صحتي ممتازة ووزني ٧٨ كغ عضل، شغلي ماشي ومستقر، وبحكي إسباني."
+        d.goals.word = "الانضباط"
+        d.goals.promise = "ما أرجع للسرير بعد الفجر."
+        d.goals.goals = [
+            Goal(title: "أوصل ٧٨ كغ بجسم رياضي", area: .health, period: year),
+            Goal(title: "دخل ثابت من مشروعي", area: .work, period: year),
+            Goal(title: "أحكي إسباني بطلاقة", area: .learning, period: year),
+            Goal(title: "أزيد وزني ٣ كغ", area: .health, period: q, steps: [
+                GoalStep(title: "٢٦٠٠ سعرة كل يوم", done: true),
+                GoalStep(title: "جيم ٣ مرات بالأسبوع", done: true),
+                GoalStep(title: "وزن كل صبح"),
+            ]),
+            Goal(title: "أول ٥ عملاء", area: .work, period: q, steps: [
+                GoalStep(title: "بورتفوليو جاهز", done: true),
+                GoalStep(title: "١٠ رسائل بالأسبوع"),
+            ]),
+            Goal(title: "أخلص مستوى A2 إسباني", area: .learning, period: q),
+        ]
+        var mp = MonthPlan()
+        mp.focus = "الالتزام بالأكل والجيم"
+        mp.habits = ["صحيان ٤:٤٥", "٢٦٠٠ سعرة", "قراءة", "إسباني"]
+        for back in 0..<10 {
+            let dk = key(day(back))
+            guard Period.month(day(back)) == m else { continue }
+            mp.ticks[dk] = back % 3 == 0 ? [0, 2] : [0, 1, 2, 3]
+            mp.book.pages[dk] = 10
+        }
+        mp.book.title = "العادات السبع للناس الأكثر فعالية"
+        mp.book.author = "ستيفن كوفي"
+        d.goals.months[m] = mp
+        var todayRec = d.days[key(start)] ?? DayRecord()
+        todayRec.top3 = ["تسليم تصميم العميل", "الجيم: يوم الدفع", "٢٠ دقيقة إسباني"]
+        todayRec.top3Done = [false, false, true]
+        d.days[key(start)] = todayRec
         return d
     }
 }

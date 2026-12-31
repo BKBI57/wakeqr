@@ -22,6 +22,8 @@ final class LifeStore: ObservableObject {
         }
         // Files saved by 2.0 get the weekly meal plan once.
         if !data.mealPlanSeeded { LifeStore.applyStarterMealPlan(&data); save() }
+        // Files from 2.x get the short routine once (only if they never edited the old one).
+        if data.routineVersion < 3 { LifeStore.applyShortRoutine(&data); save() }
         // Write the starter file once so the first launch persists too.
         if !FileManager.default.fileExists(atPath: fileURL.path) { save() }
     }

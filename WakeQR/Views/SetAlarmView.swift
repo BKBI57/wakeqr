@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SetAlarmView: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var ahd: AhdStore
 
     var body: some View {
         ScrollView {
@@ -93,6 +94,13 @@ struct SetAlarmView: View {
                         .multilineTextAlignment(.center)
                 }
                 .padding(.horizontal, 28)
+
+                if ahd.isSetUp && (ahd.pendingDay != nil || ahd.earlyDay != nil) {
+                    Label("جاوب على عهد قبل وضع النوم (تبويب عهد)", systemImage: "hand.raised.fill")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.ahd)
+                        .padding(.horizontal, 24)
+                }
 
                 Button {
                     model.enterSleepMode()

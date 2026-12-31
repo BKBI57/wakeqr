@@ -8,13 +8,15 @@ enum RoutineReminders {
     static let prefix = "routine-"
     /// iOS keeps at most 64 pending notifications and the alarm safety net needs 61 of them
     /// on the night it is armed, so routine reminders are capped.
-    static let maxReminders = 24
+    static let maxReminders = 20
 
-    static func sync(_ routine: [Activity]) {
+    /// `paused` is true while the alarm is active (see ReminderGate): old ones are cleared, none added.
+    static func sync(_ routine: [Activity], paused: Bool = false) {
         let center = UNUserNotificationCenter.current()
         center.getPendingNotificationRequests { pending in
             let old = pending.map(\.identifier).filter { $0.hasPrefix(prefix) }
             center.removePendingNotificationRequests(withIdentifiers: old)
+            if paused { return }
 
             var count = 0
             for a in routine where a.reminder && a.kind != .wake {
