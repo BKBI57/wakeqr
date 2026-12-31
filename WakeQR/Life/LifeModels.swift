@@ -173,6 +173,8 @@ struct WeekdayPlan: Codable, Equatable {
     var recovery = ""
     var nutrition = ""
     var priorities = ""
+    /// The evening session in plain words (empty = the gym program's name, or rest).
+    var evening = ""
     /// MealSlot.rawValue -> planned foods.
     var meals: [String: [PlannedFood]] = [:]
 
@@ -185,6 +187,7 @@ struct WeekdayPlan: Codable, Equatable {
         recovery = try c.decodeIfPresent(String.self, forKey: .recovery) ?? ""
         nutrition = try c.decodeIfPresent(String.self, forKey: .nutrition) ?? ""
         priorities = try c.decodeIfPresent(String.self, forKey: .priorities) ?? ""
+        evening = try c.decodeIfPresent(String.self, forKey: .evening) ?? ""
         meals = try c.decodeIfPresent([String: [PlannedFood]].self, forKey: .meals) ?? [:]
     }
 }

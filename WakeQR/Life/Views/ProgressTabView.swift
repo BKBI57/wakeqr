@@ -6,6 +6,7 @@ import Charts
 struct ProgressTabView: View {
     @EnvironmentObject private var life: LifeStore
     @State private var range = 30
+    @State private var logToday = false
 
     private var today: Date { Calendar.current.startOfDay(for: Date()) }
     private func daysBack(_ n: Int) -> [Date] {
@@ -16,6 +17,16 @@ struct ProgressTabView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    reviewCard
+                    Button { logToday = true } label: {
+                        Label("سجّل وزن اليوم والقياسات", systemImage: "plus.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.progress.opacity(0.16)))
+                            .foregroundStyle(Theme.progress)
+                    }
+                    .buttonStyle(.plain)
                     Picker("المدة", selection: $range) {
                         Text("أسبوعين").tag(14)
                         Text("شهر").tag(30)
@@ -28,7 +39,6 @@ struct ProgressTabView: View {
                     waistCard
                     stepsCard
                     nutritionCard
-                    routineCard
                     gymCard
 
                     NavigationLink { BodyHistoryView() } label: {
@@ -48,7 +58,54 @@ struct ProgressTabView: View {
             }
             .background(Theme.bg.ignoresSafeArea())
             .navigationTitle("التقدّم")
+            .sheet(isPresented: $logToday) { StatsEditor(date: today) }
         }
+    }
+
+    /// The weekly review lives here: every Saturday evening a reminder with its own tone.
+    private var reviewCard: some View {
+        let sat = LifeStore.saturday(endingWeekOf: today)
+        let r = life.review(for: sat)
+        let st = life.weekStats(endingOn: sat)
+        return NavigationLink { WeeklyReviewView(saturday: sat) } label: {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Label("مراجعة الأسبوع", systemImage: r.isEmpty ? "calendar.badge.clock" : "checkmark.seal.fill")
+                        .font(.headline)
+                    Spacer()
+                    Text(r.isEmpty ? "كل سبت ٨:٣٠" : "تمّت ✓").font(.caption.bold())
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Capsule().fill(Color.black.opacity(0.25)))
+                }
+                HStack(spacing: 10) {
+                    pill("\(st.top3Done)/\(st.top3Set)", "أولويات")
+                    pill("\(st.tasksDone)", "مهام")
+                    pill("\(st.habitTicks)/\(st.habitSlots)", "عادات")
+                    pill(r.score > 0 ? "\(r.score)/10" : "—", "تقييمي")
+                }
+                Text("٥ دقايق: شو أنجزت، شو فاتك وليش، وشو بتغيّر الأسبوع الجاي.")
+                    .font(.caption).opacity(0.85)
+            }
+            .foregroundStyle(.white)
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(LinearGradient(colors: [Theme.progress.opacity(0.85), Color(hex: 0x5B5FC7)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func pill(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.headline.monospacedDigit())
+            Text(label).font(.caption2).opacity(0.85)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.14)))
     }
 
     private var bodyInRange: [BodyEntry] {

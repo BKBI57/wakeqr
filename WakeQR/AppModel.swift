@@ -19,6 +19,8 @@ final class AppModel: ObservableObject {
     /// stopping the alarm is the worst moment to be trusted with a cancel button; being awake
     /// two minutes later is real evidence you got up.
     static let followUpUnlockDelay: TimeInterval = 2 * 60
+    /// The second, later check: rings this long after the morning scan.
+    static let lateCheckDelay: TimeInterval = 30 * 60
 
     @Published private(set) var phase: Phase = .setup
     @Published var alarmHour: Int {
@@ -45,6 +47,11 @@ final class AppModel: ObservableObject {
         ("alarm_urgent", "إنذار"),
         ("alarm_buzzer", "أزيز"),
         ("alarm_chime", "تدرّج"),
+        ("alarm_phone", "تلفون قديم"),
+        ("alarm_warble", "إنذار حريق"),
+        ("alarm_rising", "تصاعدي"),
+        ("alarm_horn", "بوق"),
+        ("alarm_marimba", "ماريمبا هادي"),
     ]
     /// true while a tone preview is playing on the setup screen.
     @Published private(set) var previewing = false
@@ -54,6 +61,14 @@ final class AppModel: ObservableObject {
     @Published var followUpEnabled: Bool {
         didSet { UserDefaults.standard.set(followUpEnabled, forKey: "followUpEnabled") }
     }
+    /// A second check 30 minutes after the morning scan (after the 5-minute one, if that is on too).
+    @Published var lateCheckEnabled: Bool {
+        didSet { UserDefaults.standard.set(lateCheckEnabled, forKey: "lateCheckEnabled") }
+    }
+    /// 1 = the 5-minute check, 2 = the 30-minute check.
+    @Published private(set) var followUpStage = 1
+    /// When the morning alarm was scanned; the 30-minute check counts from here.
+    private var wakeScanAt: Date?
     /// When the follow-up check will fire; nil when nothing is pending.
     @Published private(set) var followUpDeadline: Date?
     /// Cancelling only becomes possible at this moment.
@@ -104,6 +119,9 @@ final class AppModel: ObservableObject {
         alarmSound = d.string(forKey: "alarmSound") ?? "alarm_classic"
         streak = d.object(forKey: "streak") as? Int ?? 0
         followUpEnabled = d.object(forKey: "followUpEnabled") as? Bool ?? true
+        lateCheckEnabled = d.object(forKey: "lateCheckEnabled") as? Bool ?? true
+        followUpStage = d.object(forKey: "followUpStage") as? Int ?? 1
+        wakeScanAt = d.object(forKey: "wakeScanAt") as? Date
     }
 
     /// Called once at launch.
@@ -226,12 +244,20 @@ final class AppModel: ObservableObject {
     func handleScannedCode(_ code: String) -> Bool {
         guard code == Self.qrPayload else { return false }
         let wasFollowUp = isFollowUpRing
+        let stage = followUpStage
         recordWake()
         stopEverything()
         phase = .goodMorning
-        // Arm the check only after the morning alarm. Scanning the follow-up itself ends the day —
-        // otherwise it would loop every five minutes forever.
-        if followUpEnabled && !wasFollowUp { armFollowUp() }
+        // Morning alarm → 5-minute check (if on) → 30-minute check (if on) → done.
+        // Scanning the last check ends the day, so nothing loops.
+        if !wasFollowUp {
+            wakeScanAt = Date()
+            UserDefaults.standard.set(wakeScanAt, forKey: "wakeScanAt")
+            if followUpEnabled { armFollowUp(stage: 1, due: Date().addingTimeInterval(Self.followUpDelay)) }
+            else { armLateCheckIfNeeded() }
+        } else if stage == 1 {
+            armLateCheckIfNeeded()
+        }
         return true
     }
 
@@ -239,19 +265,28 @@ final class AppModel: ObservableObject {
 
     /// Schedules the "are you still up?" ring. Cancelling it is a deliberate act (see the
     /// good-morning screen) because the app cannot tell being awake from having gone back to bed.
-    private func armFollowUp() {
+    private func armFollowUp(stage: Int, due: Date) {
         let now = Date()
-        let due = now.addingTimeInterval(Self.followUpDelay)
-        let unlock = now.addingTimeInterval(Self.followUpUnlockDelay)
+        // Cancelling unlocks 3 minutes before the ring (2 minutes after the scan for the 5-minute check).
+        let unlock = max(now, due.addingTimeInterval(-(Self.followUpDelay - Self.followUpUnlockDelay)))
+        followUpStage = stage
+        UserDefaults.standard.set(stage, forKey: "followUpStage")
         followUpDeadline = due
         followUpUnlockAt = unlock
         UserDefaults.standard.set(due, forKey: "followUpDeadline")
         UserDefaults.standard.set(unlock, forKey: "followUpUnlockAt")
         // Safety net first: it clears pending requests, so the reminder has to be added after it.
         NotificationScheduler.scheduleSafetyNet(at: due, sound: alarmSound)
-        let minutesLeft = Int((Self.followUpDelay - Self.followUpUnlockDelay) / 60)
+        let minutesLeft = max(1, Int(due.timeIntervalSince(unlock) / 60))
         NotificationScheduler.scheduleFollowUpReminder(at: unlock, minutesLeft: minutesLeft)
         startFollowUpTimer()
+    }
+
+    /// Arms the 30-minute check, counted from the morning scan (at least a minute from now).
+    private func armLateCheckIfNeeded() {
+        guard lateCheckEnabled, let wake = wakeScanAt else { return }
+        let due = max(wake.addingTimeInterval(Self.lateCheckDelay), Date().addingTimeInterval(60))
+        armFollowUp(stage: 2, due: due)
     }
 
     /// false while the cancel button is still locked.
@@ -275,8 +310,11 @@ final class AppModel: ObservableObject {
     /// Called when you confirm you are actually up. Refused while still locked.
     func cancelFollowUp() {
         guard canCancelFollowUp else { return }
+        let stage = followUpStage
         clearFollowUp()
         NotificationScheduler.cancelAll()
+        // Confirming you're up skips this check only; the 30-minute one still comes.
+        if stage == 1 { armLateCheckIfNeeded() }
     }
 
     private func clearFollowUp() {

@@ -1,270 +1,327 @@
 import SwiftUI
 
-/// "أهدافي": vision → year (one goal per life area) → quarter (3 goals) → month (focus, goals,
-/// habits, book) → Saturday review. The day's three priorities live on «يومي».
-struct GoalsView: View {
+/// Planner pages for the year, the quarter and the month (shown inside «يومي»).
+
+/// Small helper shared by the pages.
+@MainActor
+private func addLink(_ title: String, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        Label(title, systemImage: "plus")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.goals)
+    }
+    .buttonStyle(.plain)
+    .padding(.top, 2)
+}
+
+@MainActor
+private func chevronRow(icon: String, tint: Color, title: String, subtitle: String) -> some View {
+    CardBox {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .foregroundStyle(tint)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(tint.opacity(0.12)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Spacer()
+            Image(systemName: "chevron.left").font(.caption).foregroundStyle(.tertiary)
+        }
+    }
+}
+
+// MARK: Year
+
+struct YearPage: View {
     @EnvironmentObject private var life: LifeStore
-    @State private var quarterShown = Period.quarterNumber(Date())
     @State private var editing: Goal?
     @State private var showVision = false
-    @State private var showSettings = false
-
-    private let today = Date()
-    private var year: String { Period.year(today) }
-    private var quarterKey: String { "\(year)-Q\(quarterShown)" }
-    private var monthKey: String { Period.month(today) }
+    private var year: String { Period.year(Planner.today) }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    hero
-                    quarter
-                    month
-                    week
-                    yearGoals
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 4)
-                .padding(.bottom, 32)
-            }
-            .background(Theme.bg.ignoresSafeArea())
-            .navigationTitle("أهدافي")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { showSettings = true } label: { Image(systemName: "bell.badge") }
-                }
-            }
-            .sheet(item: $editing) { g in GoalEditor(goal: g) }
-            .sheet(isPresented: $showVision) { VisionEditor() }
-            .sheet(isPresented: $showSettings) { GoalReminderSettings() }
-        }
-    }
-
-    // MARK: Hero — the year, its word and the vision
-
-    private var hero: some View {
-        Button { showVision = true } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(year).font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
-                    Spacer()
-                    if !life.data.goals.word.isEmpty {
-                        Text(life.data.goals.word)
-                            .font(.subheadline.bold())
-                            .padding(.horizontal, 10).padding(.vertical, 4)
-                            .background(Capsule().fill(Theme.goals.opacity(0.18)))
-                            .foregroundStyle(Theme.goals)
-                    }
-                }
-                Text(life.data.goals.vision.isEmpty
-                     ? "تخيّل حياتك بعد ٣ سنين واكتبها كأنها صارت. اضغط هون."
-                     : life.data.goals.vision)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3)
-                    .multilineTextAlignment(.leading)
-                if !life.data.goals.promise.isEmpty {
-                    Label(life.data.goals.promise, systemImage: "hand.raised.fill")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.goals)
-                        .lineLimit(2)
-                }
-            }
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(LinearGradient(colors: [Theme.goals.opacity(0.16), Theme.card], startPoint: .topLeading, endPoint: .bottomTrailing))
-            )
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.goals.opacity(0.25)))
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: Quarter — three goals only
-
-    private var quarter: some View {
-        let list = life.goals(in: quarterKey)
-        return VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "أهداف الربع")
-            HStack(spacing: 8) {
-                ForEach(1...4, id: \.self) { q in
-                    Button { quarterShown = q } label: {
-                        Text("Q\(q)")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(Capsule().fill(q == quarterShown ? Theme.goals.opacity(0.22) : Theme.card))
-                            .foregroundStyle(q == quarterShown ? Theme.goals : .secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            CardBox {
-                Text("\(Period.quarterNames[quarterShown - 1]) · \(quarterRange(quarterShown))")
-                    .font(.caption).foregroundStyle(.secondary)
-                if list.isEmpty {
-                    Text("٣ أهداف بس للربع، كل هدف بخطوات واضحة.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-                ForEach(Array(list.enumerated()), id: \.element.id) { i, g in
-                    GoalRow(number: i + 1, goal: g) { editing = g }
-                }
-                if list.count < 3 {
-                    addButton("هدف للربع") { editing = Goal(title: "", period: quarterKey) }
-                }
-            }
-        }
-    }
-
-    private func quarterRange(_ q: Int) -> String {
-        "\(Period.monthNames[(q - 1) * 3]) – \(Period.monthNames[(q - 1) * 3 + 2])"
-    }
-
-    // MARK: Month — focus, goals, habits today, book
-
-    private var month: some View {
-        let plan = life.month(monthKey)
-        let goals = life.goals(in: monthKey)
-        return VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "شهر \(Period.monthName(today))")
-            CardBox {
-                NavigationLink { MonthPlanView(monthKey: monthKey) } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("تركيزي هالشهر").font(.caption).foregroundStyle(.secondary)
-                            Text(plan.focus.isEmpty ? "حدّد تركيز الشهر والعادات والمكافأة" : plan.focus)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(plan.focus.isEmpty ? .secondary : .primary)
-                                .multilineTextAlignment(.leading)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.left").font(.caption).foregroundStyle(.tertiary)
-                    }
-                }
-                .buttonStyle(.plain)
-
-                ForEach(Array(goals.enumerated()), id: \.element.id) { i, g in
-                    GoalRow(number: i + 1, goal: g) { editing = g }
-                }
-                if goals.count < 3 {
-                    addButton("هدف للشهر") { editing = Goal(title: "", period: monthKey) }
-                }
-            }
-
-            if !plan.habits.isEmpty {
-                CardBox {
-                    HStack {
-                        Text("عادات اليوم").font(.subheadline.weight(.semibold))
-                        Spacer()
-                        NavigationLink { HabitGridView(monthKey: monthKey) } label: {
-                            Text("جدول الشهر").font(.caption.weight(.semibold)).foregroundStyle(Theme.goals)
-                        }
-                    }
-                    FlowChips(items: Array(plan.habits.enumerated()).map { (i, h) -> (id: Int, title: String, on: Bool) in
-                        (id: i, title: h, on: life.habitDone(i, on: today))
-                    }) { i in life.toggleHabit(i, on: today) }
-                }
-            }
-
-            NavigationLink { BookView(monthKey: monthKey) } label: {
-                CardBox {
-                    HStack(spacing: 12) {
-                        Image(systemName: "book.closed.fill")
-                            .foregroundStyle(Theme.water)
-                            .frame(width: 34, height: 34)
-                            .background(Circle().fill(Theme.water.opacity(0.12)))
+        let g = life.data.goals
+        let list = life.yearGoals(year)
+        VStack(alignment: .leading, spacing: 22) {
+            Button { showVision = true } label: {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(plan.book.title.isEmpty ? "كتاب الشهر" : plan.book.title)
-                                .font(.subheadline.weight(.semibold))
-                            Text(plan.book.title.isEmpty ? "ولو صفحة كل يوم" : "\(plan.book.totalPages) صفحة هالشهر")
-                                .font(.caption).foregroundStyle(.secondary)
+                            Text("هالمفكرة لـ").font(.caption).foregroundStyle(.secondary)
+                            Text(g.owner.isEmpty ? "اسمك" : g.owner).font(.headline)
                         }
                         Spacer()
-                        Image(systemName: "chevron.left").font(.caption).foregroundStyle(.tertiary)
+                        Text(year).font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
                     }
+                    labeled("كلمتي لـ\(year)", g.word, "كلمة وحدة للسنة")
+                    labeled("وعدي لنفسي", g.promise, "وعد واحد")
+                    labeled("طموحي: آخر \(year)", g.vision, "تخيّل حياتك آخر السنة واكتبها كأنها صارت")
+                    labeled("٣ كلمات توصف النسخة الأفضل مني", g.bestSelf, "مثلًا: منضبط، هادي، قوي")
                 }
+                .padding(18)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(LinearGradient(colors: [Theme.goals.opacity(0.18), Theme.card], startPoint: .topLeading, endPoint: .bottomTrailing))
+                )
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.goals.opacity(0.25)))
             }
             .buttonStyle(.plain)
-        }
-    }
 
-    // MARK: Week — Saturday review
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(title: "آلية المفكرة")
+                CardBox(padding: 14) {
+                    step(1, "احلم", "تخيّل آخر السنة واكتبها", "مرة")
+                    step(2, "حدّد", "هدف لكل جانب من حياتك", "السنة")
+                    step(3, "قسّم", "٣ أهداف بس كل ربع", "كل ربع")
+                    step(4, "خطّط", "حوّل هدف الربع لخطوات الشهر", "كل شهر")
+                    step(5, "نفّذ", "أهم ٣ أولويات وخلّص مهامك", "كل يوم")
+                    step(6, "راجع", "شو أنجزت وشو بتغيّر", "كل سبت")
+                }
+            }
 
-    private var week: some View {
-        let sat = LifeStore.saturday(endingWeekOf: today)
-        let done = !life.review(for: sat).isEmpty
-        let isSaturday = LifeStore.weekday(today) == 7
-        return NavigationLink { WeeklyReviewView(saturday: sat) } label: {
-            CardBox {
-                HStack(spacing: 12) {
-                    Image(systemName: done ? "checkmark.seal.fill" : "calendar.badge.clock")
-                        .foregroundStyle(done ? Theme.nutrition : Theme.goals)
-                        .frame(width: 34, height: 34)
-                        .background(Circle().fill((done ? Theme.nutrition : Theme.goals).opacity(0.12)))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("المراجعة الأسبوعية").font(.subheadline.weight(.semibold))
-                        Text(done ? "خلصت مراجعة هالأسبوع" : (isSaturday ? "اليوم السبت: وقت المراجعة" : "كل سبت: شو أنجزت، شو فاتك، وشو بتغيّر"))
-                            .font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(title: "أهدافي لـ\(year) · الجوانب الستة")
+                CardBox {
+                    ForEach(LifeArea.allCases) { area in
+                        let goal = list.first { $0.area == area }
+                        areaRow(area, goal)
+                        if area != LifeArea.allCases.last { Divider().overlay(Theme.hairline) }
                     }
-                    Spacer()
-                    Image(systemName: "chevron.left").font(.caption).foregroundStyle(.tertiary)
                 }
             }
         }
-        .buttonStyle(.plain)
+        .sheet(item: $editing) { g in GoalEditor(goal: g) }
+        .sheet(isPresented: $showVision) { VisionEditor() }
     }
 
-    // MARK: Year — one goal per life area
+    private func labeled(_ title: String, _ value: String, _ placeholder: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.caption2.bold())
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(RoundedRectangle(cornerRadius: 4).fill(Theme.goals.opacity(0.85)))
+                .foregroundStyle(.black)
+            Text(value.isEmpty ? placeholder : value)
+                .font(.subheadline)
+                .foregroundStyle(value.isEmpty ? .tertiary : .primary)
+                .multilineTextAlignment(.leading)
+                .lineLimit(4)
+        }
+    }
 
-    private var yearGoals: some View {
-        let list = life.yearGoals(year)
-        return VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "أهداف \(year) · الجوانب الستة")
-            CardBox {
-                ForEach(LifeArea.allCases) { area in
-                    let g = list.first { $0.area == area }
-                    Button {
-                        editing = g ?? Goal(title: "", area: area, period: year)
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: area.icon)
-                                .font(.footnote)
-                                .foregroundStyle(area.color)
-                                .frame(width: 30, height: 30)
-                                .background(Circle().fill(area.color.opacity(0.12)))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(area.label).font(.caption).foregroundStyle(.secondary)
-                                Text(g?.title.isEmpty == false ? g!.title : "حدّد هدف")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(g == nil ? .tertiary : .primary)
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.leading)
-                            }
+    private func step(_ n: Int, _ title: String, _ text: String, _ when: String) -> some View {
+        HStack(spacing: 10) {
+            Text("\(n)")
+                .font(.caption.bold())
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(n == 6 ? Theme.cardHigh : Theme.goals.opacity(0.9)))
+                .foregroundStyle(n == 6 ? Color.white : Color.black)
+            Text(title).font(.subheadline.bold())
+            Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            Spacer()
+            Text(when).font(.caption2).foregroundStyle(.tertiary)
+        }
+    }
+
+    private func areaRow(_ area: LifeArea, _ goal: Goal?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { editing = goal ?? Goal(title: "", area: area, period: year) } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: area.icon)
+                        .font(.footnote)
+                        .foregroundStyle(area.color)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(area.color.opacity(0.12)))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(area.label).font(.caption).foregroundStyle(.secondary)
+                        Text(goal.map { $0.title } ?? "حدّد هدف")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(goal == nil ? .tertiary : .primary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
+                    Spacer()
+                    if let d = goal?.deadline {
+                        Text(shortDate(d)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if let goal, !goal.steps.isEmpty {
+                ForEach(goal.steps) { s in
+                    Button { life.toggleStep(goal: goal.id, step: s.id) } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: s.done ? "checkmark.square.fill" : "square")
+                                .foregroundStyle(s.done ? area.color : .secondary)
+                            Text(s.title).font(.footnote).strikethrough(s.done)
+                                .foregroundStyle(s.done ? .secondary : .primary)
                             Spacer()
-                            if let g, !g.steps.isEmpty {
-                                Text("\(g.steps.filter(\.done).count)/\(g.steps.count)")
-                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                            }
                         }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    if area != LifeArea.allCases.last { Divider().overlay(Theme.hairline) }
+                    .padding(.leading, 42)
                 }
             }
         }
     }
+}
 
-    private func addButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: "plus")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.goals)
+// MARK: Quarter
+
+struct QuarterPage: View {
+    @EnvironmentObject private var life: LifeStore
+    @State private var quarter = Period.quarterNumber(Planner.today)
+    @State private var editing: Goal?
+    private var year: String { Period.year(Planner.today) }
+
+    var body: some View {
+        let key = "\(year)-Q\(quarter)"
+        let list = life.goals(in: key)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                ForEach(1...4, id: \.self) { q in
+                    Button { quarter = q } label: {
+                        Text("Q\(q)")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(Capsule().fill(q == quarter ? Theme.goals.opacity(0.22) : Theme.card))
+                            .foregroundStyle(q == quarter ? Theme.goals : .secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("أهداف \(Period.quarterNames[quarter - 1])").font(.title3.bold())
+                Text("\(Period.monthNames[(quarter - 1) * 3]) – \(Period.monthNames[(quarter - 1) * 3 + 2]) \(year) · ٣ أهداف للربع، والخطوات اللي بتوصلك لها")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(Array(list.enumerated()), id: \.element.id) { i, g in
+                CardBox { GoalRow(number: i + 1, goal: g) { editing = g } }
+            }
+            if list.count < 3 {
+                CardBox {
+                    addLink("الهدف \(list.count + 1)") { editing = Goal(title: "", period: key) }
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .padding(.top, 2)
+        .sheet(item: $editing) { g in GoalEditor(goal: g) }
+    }
+}
+
+// MARK: Month
+
+struct MonthPage: View {
+    @EnvironmentObject private var life: LifeStore
+    @State private var month = Planner.today
+    @State private var editing: Goal?
+
+    var body: some View {
+        let key = Period.month(month)
+        let plan = life.month(key)
+        let goals = life.goals(in: key)
+        let quarterGoals = life.goals(in: Period.quarter(month))
+        let isCurrent = Period.month(Planner.today) == key
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                Button { shift(-1) } label: { Image(systemName: "chevron.right") }
+                    .disabled(Period.month(month) == Period.month(Planner.start))
+                Spacer()
+                VStack(spacing: 2) {
+                    Text("\(Period.monthName(month)) \(Period.year(month))").font(.title2.bold())
+                    Text("\(Period.quarterNames[Period.quarterNumber(month) - 1]) · الشهر \(Calendar.current.component(.month, from: month))")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { shift(1) } label: { Image(systemName: "chevron.left") }
+            }
+            .font(.headline)
+            .foregroundStyle(Theme.goals)
+
+            NavigationLink { MonthPlanView(monthKey: key) } label: {
+                chevronRow(icon: "scope", tint: Theme.goals, title: "تركيزي هالشهر",
+                           subtitle: plan.focus.isEmpty ? "حدّد تركيز الشهر، التواريخ المهمة والمكافأة" : plan.focus)
+            }
+            .buttonStyle(.plain)
+
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(title: "أهداف \(Period.monthName(month))")
+                CardBox {
+                    if goals.isEmpty {
+                        Text("استخرج أهداف الشهر من أهداف الربع.").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    ForEach(Array(goals.enumerated()), id: \.element.id) { i, g in
+                        GoalRow(number: i + 1, goal: g) { editing = g }
+                        if let n = g.serves, quarterGoals.indices.contains(n - 1) {
+                            Text("يخدم هدف الربع \(n): \(quarterGoals[n - 1].title)")
+                                .font(.caption2).foregroundStyle(Theme.goals).padding(.leading, 32)
+                        }
+                    }
+                    if goals.count < 3 {
+                        addLink("هدف للشهر") { editing = Goal(title: "", period: key) }
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(title: "عادات \(Period.monthName(month))", trailing: AnyView(
+                    NavigationLink { HabitGridView(monthKey: key) } label: {
+                        Text("الجدول").font(.caption.weight(.semibold)).foregroundStyle(Theme.goals)
+                    }))
+                CardBox {
+                    if plan.habits.isEmpty {
+                        NavigationLink { MonthPlanView(monthKey: key) } label: {
+                            Text("اكتب لحد ٧ عادات بدك تلتزم فيها هالشهر").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    } else if isCurrent {
+                        Text("علّم على عادات اليوم").font(.caption).foregroundStyle(.secondary)
+                        FlowChips(items: Array(plan.habits.enumerated()).map { (i, h) -> (id: Int, title: String, on: Bool) in
+                            (id: i, title: h, on: life.habitDone(i, on: Date()))
+                        }) { i in life.toggleHabit(i, on: Date()) }
+                    } else {
+                        ForEach(Array(plan.habits.enumerated()), id: \.offset) { i, h in
+                            HStack {
+                                Text(h).font(.subheadline)
+                                Spacer()
+                                Text("\(life.habitCount(i, month: key)) يوم").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if !plan.dates.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionTitle(title: "تواريخ مهمة")
+                    CardBox {
+                        Text(plan.dates).font(.subheadline)
+                    }
+                }
+            }
+
+            NavigationLink { BookView(monthKey: key) } label: {
+                chevronRow(icon: "book.closed.fill", tint: Theme.water,
+                           title: plan.book.title.isEmpty ? "قراءة \(Period.monthName(month))" : plan.book.title,
+                           subtitle: plan.book.title.isEmpty ? "عشر صفحات باليوم بتعمل كتاب كل شهر" : "\(plan.book.totalPages) صفحة هالشهر")
+            }
+            .buttonStyle(.plain)
+
+            if !plan.reward.isEmpty {
+                Label("مكافأة آخر الشهر: \(plan.reward)", systemImage: "gift.fill")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.goals)
+            }
+        }
+        .sheet(item: $editing) { g in GoalEditor(goal: g) }
+    }
+
+    private func shift(_ months: Int) {
+        if let d = Calendar.current.date(byAdding: .month, value: months, to: month) { month = max(Planner.start, d) }
     }
 }
 
@@ -369,6 +426,12 @@ struct GoalEditor: View {
     @State private var deadline = Date()
 
     private var isYear: Bool { !goal.period.contains("-") }
+    private var isMonth: Bool { goal.period.count == 7 && !goal.period.contains("Q") }
+    /// The quarter goals of the quarter this month belongs to.
+    private var quarterGoals: [Goal] {
+        guard isMonth else { return [] }
+        return life.goals(in: Period.quarter(LifeStore.date(goal.period + "-01")))
+    }
     private var exists: Bool { life.data.goals.goals.contains { $0.id == goal.id } }
 
     var body: some View {
@@ -378,6 +441,14 @@ struct GoalEditor: View {
                     TextField(isYear ? "هدفي بهاد الجانب" : "الهدف", text: $goal.title, axis: .vertical)
                     Picker("الجانب", selection: $goal.area) {
                         ForEach(LifeArea.allCases) { a in Label(a.label, systemImage: a.icon).tag(a) }
+                    }
+                    if isMonth && !quarterGoals.isEmpty {
+                        Picker("يخدم هدف الربع", selection: $goal.serves) {
+                            Text("—").tag(Int?.none)
+                            ForEach(Array(quarterGoals.enumerated()), id: \.offset) { i, q in
+                                Text("\(i + 1). \(q.title)").tag(Optional(i + 1))
+                            }
+                        }
                     }
                     Toggle("موعد", isOn: $hasDeadline)
                     if hasDeadline {
@@ -392,10 +463,23 @@ struct GoalEditor: View {
                             }
                             .buttonStyle(.plain)
                             TextField("خطوة", text: $s.title)
+                            if let due = s.due {
+                                DatePicker("قبل", selection: Binding(get: { LifeStore.date(due) },
+                                                                    set: { s.due = LifeStore.key($0) }),
+                                           displayedComponents: .date)
+                                    .labelsHidden()
+                                Button { s.due = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                                    .buttonStyle(.plain)
+                            } else {
+                                Button { s.due = LifeStore.key(Planner.today) } label: {
+                                    Image(systemName: "calendar.badge.plus").foregroundStyle(Theme.goals)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
                     .onDelete { goal.steps.remove(atOffsets: $0) }
-                    if goal.steps.count < 5 {
+                    if goal.steps.count < (isYear ? 3 : 5) {
                         Button { goal.steps.append(GoalStep(title: "")) } label: { Label("خطوة", systemImage: "plus") }
                     }
                 } header: {
@@ -444,15 +528,18 @@ struct VisionEditor: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("هالمفكرة لـ") {
+                    TextField("الاسم", text: $g.owner)
+                }
                 Section {
-                    TextField("وين أنت؟ شو بتشتغل؟ كيف صحتك؟ مين حواليك؟", text: $g.vision, axis: .vertical)
+                    TextField("وين أنت؟ شو بتشتغل؟ كيف صحتك؟ شو أنجزت؟", text: $g.vision, axis: .vertical)
                         .lineLimit(5...12)
                 } header: {
-                    Text("طموحي: حياتي بعد ٣ سنين")
+                    Text("طموحي: حياتي آخر \(Period.year(Planner.today))")
                 } footer: {
                     Text("اكتبها كأنها صارت، بالتفصيل.")
                 }
-                Section("كلمتي لهالسنة") {
+                Section("كلمتي لـ\(Period.year(Planner.today))") {
                     TextField("كلمة وحدة", text: $g.word)
                 }
                 Section("وعدي لنفسي") {
@@ -468,6 +555,7 @@ struct VisionEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("حفظ") {
+                        life.data.goals.owner = g.owner
                         life.data.goals.vision = g.vision
                         life.data.goals.word = g.word
                         life.data.goals.promise = g.promise
@@ -550,6 +638,9 @@ struct MonthPlanView: View {
                 Text("عادات الشهر (لحد ٧)")
             } footer: {
                 Text("علّم عليها كل يوم من «أهدافي» أو من جدول الشهر.")
+            }
+            Section("تواريخ مهمة") {
+                TextField("مثلًا: ١٥ — موعد دكتور", text: binding(\.dates), axis: .vertical)
             }
             Section("مكافأة آخر الشهر") {
                 TextField("إذا التزمت، بكافئ حالي بـ…", text: binding(\.reward))
@@ -705,7 +796,7 @@ struct WeeklyReviewView: View {
                 .buttonStyle(.plain)
             }
             Section("أرقام الأسبوع") {
-                stat("الروتين", stats.routineTotal == 0 ? "—" : "\(Int(Double(stats.routineDone) / Double(stats.routineTotal) * 100))٪")
+                stat("العادات", "\(stats.habitTicks) من \(stats.habitSlots)")
                 stat("الأولويات", "\(stats.top3Done) من \(stats.top3Set)")
                 stat("المهام المنجزة", "\(stats.tasksDone)")
                 if !stats.missedTasks.isEmpty {
@@ -738,8 +829,20 @@ struct WeeklyReviewView: View {
             }
             Section("شو بغيّر بالروتين؟") { TextField("تعديل واحد واضح", text: $r.change, axis: .vertical) }
             Section("أولويتي للأسبوع الجاي") { TextField("الأهم", text: $r.nextFocus, axis: .vertical) }
+            Section {
+                ShareLink(item: life.weekSummaryText(endingOn: saturday)) {
+                    Label("ابعت المراجعة كنص", systemImage: "square.and.arrow.up")
+                }
+            } footer: {
+                Text("كل شي بتكتبه محفوظ على تلفونك. هاد الزر بيطلّع الأسبوع كله كنص: ابعته لحالك على واتساب، أو الصقه بمحادثة مع Claude عشان نراجعه سوا.")
+            }
         }
         .navigationTitle("مراجعة الأسبوع")
+        .toolbar {
+            ShareLink(item: life.weekSummaryText(endingOn: saturday)) {
+                Image(systemName: "square.and.arrow.up")
+            }
+        }
         .onAppear { r = life.review(for: saturday) }
         .onChange(of: r) { _, v in life.setReview(v, for: saturday) }
     }

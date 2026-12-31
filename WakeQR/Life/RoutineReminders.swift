@@ -8,7 +8,7 @@ enum RoutineReminders {
     static let prefix = "routine-"
     /// iOS keeps at most 64 pending notifications and the alarm safety net needs 61 of them
     /// on the night it is armed, so routine reminders are capped.
-    static let maxReminders = 20
+    static let maxReminders = 24
 
     /// `paused` is true while the alarm is active (see ReminderGate): old ones are cleared, none added.
     static func sync(_ routine: [Activity], paused: Bool = false) {
@@ -20,11 +20,13 @@ enum RoutineReminders {
 
             var count = 0
             for a in routine where a.reminder && a.kind != .wake {
-                let days = a.weekdays.isEmpty ? Array(1...7) : a.weekdays
+                // Every day: one daily repeating reminder. Some days: one per weekday.
+                let everyDay = a.weekdays.isEmpty || Set(a.weekdays).count == 7
+                let days: [Int?] = everyDay ? [nil] : a.weekdays.map { Optional($0) }
                 for wd in days {
                     guard count < maxReminders else { return }
                     var c = DateComponents()
-                    c.weekday = wd
+                    if let wd { c.weekday = wd }
                     c.hour = a.minute / 60
                     c.minute = a.minute % 60
                     let content = UNMutableNotificationContent()
@@ -32,7 +34,7 @@ enum RoutineReminders {
                     content.body = a.details.isEmpty ? "حان وقتها حسب روتينك" : a.details
                     content.sound = .default
                     let trigger = UNCalendarNotificationTrigger(dateMatching: c, repeats: true)
-                    center.add(UNNotificationRequest(identifier: "\(prefix)\(a.id.uuidString)-\(wd)", content: content, trigger: trigger))
+                    center.add(UNNotificationRequest(identifier: "\(prefix)\(a.id.uuidString)-\(wd ?? 0)", content: content, trigger: trigger))
                     count += 1
                 }
             }

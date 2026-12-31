@@ -1,27 +1,51 @@
 import SwiftUI
 import Charts
 
-/// Fitness: today's sessions, the week at a glance, and the gym programs.
+/// Fitness, kept simple: the week, each day with its morning and evening session in plain words.
+/// Gym programs and weight logging are one tap further, for when you want them.
 struct FitnessView: View {
     @EnvironmentObject private var life: LifeStore
     @State private var editingDay: Int?
-    @State private var newWorkout = false
-    @State private var newWorkoutName = ""
     private let today = Calendar.current.startOfDay(for: Date())
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    todayCard
-                    SectionTitle(title: "الأسبوع")
-                    weekStrip
-                    SectionTitle(title: "برامج الجيم", trailing: AnyView(
-                        Button { newWorkout = true } label: { Image(systemName: "plus.circle.fill").font(.title3) }))
-                    ForEach(life.data.workouts) { w in
-                        NavigationLink { WorkoutEditor(workoutID: w.id) } label: { workoutRow(w) }
-                            .buttonStyle(.plain)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("اضغط على أي يوم لتعدّل تمرينه.")
+                        .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
+                    if let gym = life.gymWorkout(for: today) {
+                        NavigationLink { WorkoutSessionView(workout: gym, date: today) } label: {
+                            HStack {
+                                Label("سجّل أوزان جيم اليوم: \(gym.name)", systemImage: "play.circle.fill")
+                                    .font(.subheadline.weight(.semibold))
+                                Spacer()
+                            }
+                            .foregroundStyle(.black)
+                            .padding(14)
+                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.fitness))
+                        }
+                        .buttonStyle(.plain)
                     }
+                    ForEach(1...7, id: \.self) { wd in dayCard(wd) }
+                    NavigationLink { GymProgramsView() } label: {
+                        CardBox {
+                            HStack(spacing: 12) {
+                                Image(systemName: "dumbbell.fill")
+                                    .foregroundStyle(Theme.fitness)
+                                    .frame(width: 34, height: 34)
+                                    .background(Circle().fill(Theme.fitness.opacity(0.12)))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("برامج الجيم وتسجيل الأوزان").font(.subheadline.weight(.semibold))
+                                    Text("\(life.data.workouts.count) برامج").font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.left").font(.caption).foregroundStyle(.tertiary)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 8)
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 30)
@@ -31,74 +55,75 @@ struct FitnessView: View {
             .sheet(item: Binding(get: { editingDay.map { IdentInt(id: $0) } }, set: { editingDay = $0?.id })) { d in
                 WeekdayEditor(weekday: d.id)
             }
-            .alert("برنامج جديد", isPresented: $newWorkout) {
-                TextField("اسم البرنامج", text: $newWorkoutName)
-                Button("زيد") {
-                    let n = newWorkoutName.trimmingCharacters(in: .whitespaces)
-                    if !n.isEmpty { life.updateWorkout(Workout(name: n)) }
-                    newWorkoutName = ""
-                }
-                Button("إلغاء", role: .cancel) { newWorkoutName = "" }
-            }
         }
     }
 
-    private var todayCard: some View {
-        let morning = life.morningWorkout(for: today)
-        let gym = life.gymWorkout(for: today)
-        return VStack(spacing: 10) {
-            CardBox {
-                Label("تمرين الصبح", systemImage: "figure.run").font(.subheadline).foregroundStyle(Theme.fitness)
-                Text(morning.isEmpty ? "ما في تمرين صبح اليوم" : morning).font(.title3.bold())
-            }
-            if let gym {
-                NavigationLink { WorkoutSessionView(workout: gym, date: today) } label: {
-                    CardBox {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Label("جيم اليوم", systemImage: "dumbbell.fill").font(.subheadline).foregroundStyle(Theme.fitness)
-                                Text(gym.name).font(.title3.bold())
-                                let logged = gym.exercises.filter { life.log(for: $0.id, on: today) != nil }.count
-                                Text("\(logged)/\(gym.exercises.count) تمارين مسجّلة").font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "play.circle.fill").font(.system(size: 38)).foregroundStyle(Theme.fitness)
-                        }
+    private func dayCard(_ wd: Int) -> some View {
+        let p = life.weekPlan(wd)
+        let isToday = LifeStore.weekday(today) == wd
+        return Button { editingDay = wd } label: {
+            HStack(alignment: .top, spacing: 14) {
+                VStack(spacing: 4) {
+                    Text(LifeStore.weekdayName(wd)).font(.subheadline.bold())
+                    if isToday {
+                        Text("اليوم").font(.caption2.bold())
+                            .padding(.horizontal, 7).padding(.vertical, 2)
+                            .background(Capsule().fill(Theme.fitness)).foregroundStyle(.black)
                     }
                 }
-                .buttonStyle(.plain)
-            } else {
-                CardBox {
-                    Label("ما في جيم اليوم — يوم استشفاء", systemImage: "bed.double.fill").foregroundStyle(.secondary)
+                .frame(width: 62)
+                VStack(alignment: .leading, spacing: 8) {
+                    session("sunrise.fill", Theme.fitness, "الصبح", p.morningWorkout.isEmpty ? "—" : p.morningWorkout)
+                    session("moon.stars.fill", Theme.progress, "المسا", life.eveningText(wd))
                 }
+                Spacer(minLength: 0)
             }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(isToday ? Theme.fitness.opacity(0.10) : Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(isToday ? Theme.fitness.opacity(0.6) : Theme.hairline))
         }
+        .buttonStyle(.plain)
     }
 
-    private var weekStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                ForEach(1...7, id: \.self) { wd in
-                    let p = life.weekPlan(wd)
-                    let isToday = LifeStore.weekday(today) == wd
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(LifeStore.weekdayName(wd)).font(.subheadline.bold())
-                            .foregroundStyle(isToday ? Theme.fitness : .primary)
-                        Label(p.morningWorkout.isEmpty ? "—" : p.morningWorkout, systemImage: "sunrise.fill")
-                            .font(.caption).lineLimit(3)
-                        Label(life.workout(p.gymWorkoutID)?.name ?? "راحة", systemImage: "dumbbell.fill")
-                            .font(.caption.bold()).lineLimit(2)
-                            .foregroundStyle(p.gymWorkoutID == nil ? .secondary : Theme.fitness)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(12)
-                    .frame(width: 150, height: 140, alignment: .topLeading)
-                    .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.card))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(isToday ? Theme.fitness : .clear, lineWidth: 2))
-                    .onTapGesture { editingDay = wd }
+    private func session(_ icon: String, _ tint: Color, _ label: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: icon).font(.caption).foregroundStyle(tint).frame(width: 16).padding(.top, 2)
+            Text(label).font(.caption.bold()).foregroundStyle(tint).frame(width: 34, alignment: .leading)
+            Text(text).font(.subheadline).multilineTextAlignment(.leading)
+        }
+    }
+}
+
+/// The gym programs (what used to be the main fitness screen).
+struct GymProgramsView: View {
+    @EnvironmentObject private var life: LifeStore
+    @State private var newWorkout = false
+    @State private var newWorkoutName = ""
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(life.data.workouts) { w in
+                    NavigationLink { WorkoutEditor(workoutID: w.id) } label: { workoutRow(w) }
+                        .buttonStyle(.plain)
                 }
             }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 30)
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .navigationTitle("برامج الجيم")
+        .toolbar { Button { newWorkout = true } label: { Image(systemName: "plus") } }
+        .alert("برنامج جديد", isPresented: $newWorkout) {
+            TextField("اسم البرنامج", text: $newWorkoutName)
+            Button("زيد") {
+                let n = newWorkoutName.trimmingCharacters(in: .whitespaces)
+                if !n.isEmpty { life.updateWorkout(Workout(name: n)) }
+                newWorkoutName = ""
+            }
+            Button("إلغاء", role: .cancel) { newWorkoutName = "" }
         }
     }
 

@@ -67,6 +67,8 @@ struct Goal: Codable, Identifiable, Equatable {
     var steps: [GoalStep] = []
     var deadline: String?
     var note = ""
+    /// For a month goal: which quarter goal (1…3) it serves.
+    var serves: Int?
 
     init(title: String, area: LifeArea = .health, period: String, steps: [GoalStep] = [], deadline: String? = nil, note: String = "") {
         self.title = title; self.area = area; self.period = period
@@ -82,6 +84,7 @@ struct Goal: Codable, Identifiable, Equatable {
         steps = try c.decodeIfPresent([GoalStep].self, forKey: .steps) ?? []
         deadline = try c.decodeIfPresent(String.self, forKey: .deadline)
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+        serves = try c.decodeIfPresent(Int.self, forKey: .serves)
     }
 
     var progress: Double {
@@ -117,6 +120,7 @@ struct MonthPlan: Codable, Equatable {
     var ticks: [String: [Int]] = [:]   // day → indices of habits done
     var book = MonthBook()
     var reward = ""                    // the month's reward for keeping going
+    var dates = ""                     // important dates this month, one per line
 
     init() {}
 
@@ -127,6 +131,7 @@ struct MonthPlan: Codable, Equatable {
         ticks = try c.decodeIfPresent([String: [Int]].self, forKey: .ticks) ?? [:]
         book = try c.decodeIfPresent(MonthBook.self, forKey: .book) ?? MonthBook()
         reward = try c.decodeIfPresent(String.self, forKey: .reward) ?? ""
+        dates = try c.decodeIfPresent(String.self, forKey: .dates) ?? ""
     }
 }
 
@@ -155,7 +160,8 @@ struct WeeklyReview: Codable, Equatable {
 }
 
 struct GoalsData: Codable, Equatable {
-    var vision = ""                    // life in three years, written as if it already happened
+    var owner = ""                     // "هالمفكرة لـ": the planner's owner
+    var vision = ""                    // the end of this year, written as if it already happened
     var word = ""                      // one word for the year
     var promise = ""                   // a promise to yourself
     var bestSelf = ""                  // three words for the best version of you
@@ -169,6 +175,7 @@ struct GoalsData: Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        owner = try c.decodeIfPresent(String.self, forKey: .owner) ?? ""
         vision = try c.decodeIfPresent(String.self, forKey: .vision) ?? ""
         word = try c.decodeIfPresent(String.self, forKey: .word) ?? ""
         promise = try c.decodeIfPresent(String.self, forKey: .promise) ?? ""
@@ -230,4 +237,39 @@ enum FocusQuotes {
         let day = Calendar.current.ordinality(of: .day, in: .era, for: date) ?? 0
         return lines[(day + offset) % lines.count]
     }
+}
+
+/// The paper planner's calendar: the year starts on 1 January 2027 (December 2026 is over),
+/// and weeks are blocks of seven days counted from the 1st: days 1–7, 8–14, …
+enum Planner {
+    static let start: Date = {
+        var c = DateComponents(); c.year = 2027; c.month = 1; c.day = 1
+        return Calendar.current.date(from: c) ?? Date()
+    }()
+
+    /// Today, but never before the planner's first day.
+    static var today: Date { max(Calendar.current.startOfDay(for: Date()), start) }
+
+    static func dayOfYear(_ d: Date) -> Int { Calendar.current.ordinality(of: .day, in: .year, for: d) ?? 1 }
+    static func daysInYear(_ d: Date) -> Int { Calendar.current.range(of: .day, in: .year, for: d)?.count ?? 365 }
+    static func week(_ d: Date) -> Int { (dayOfYear(d) - 1) / 7 + 1 }
+
+    /// The seven days of the block that contains `d` (the last block of the year may be shorter).
+    static func weekDays(_ d: Date) -> [Date] {
+        let cal = Calendar.current
+        let day = cal.startOfDay(for: d)
+        let first = cal.date(byAdding: .day, value: -((dayOfYear(day) - 1) % 7), to: day) ?? day
+        let year = cal.component(.year, from: day)
+        return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: first) }
+            .filter { cal.component(.year, from: $0) == year }
+    }
+
+    static let hijriFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .islamicUmmAlQura)
+        f.locale = Locale(identifier: "ar")
+        f.dateFormat = "d MMMM y"
+        return f
+    }()
+    static func hijri(_ d: Date) -> String { hijriFormatter.string(from: d) + " هـ" }
 }

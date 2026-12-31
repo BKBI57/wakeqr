@@ -172,11 +172,8 @@ struct WeekView: View {
                                 Spacer()
                                 Image(systemName: "pencil").foregroundStyle(.secondary)
                             }
-                            row("figure.run", Theme.fitness, p.morningWorkout.isEmpty ? "—" : p.morningWorkout)
-                            row("dumbbell.fill", Theme.fitness, life.workout(p.gymWorkoutID)?.name ?? "بدون جيم")
-                            if !p.recovery.isEmpty { row("heart.fill", Theme.waist, p.recovery) }
-                            if !p.nutrition.isEmpty { row("fork.knife", Theme.nutrition, p.nutrition) }
-                            if !p.priorities.isEmpty { row("star.fill", Theme.carbs, p.priorities) }
+                            row("sunrise.fill", Theme.fitness, p.morningWorkout.isEmpty ? "—" : p.morningWorkout)
+                            row("moon.stars.fill", Theme.progress, life.eveningText(wd))
                         }
                     }
                     .buttonStyle(.plain)
@@ -211,16 +208,17 @@ struct WeekdayEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("تمرين الصبح") { TextField("مثلًا: كور + تنفّس ١٥ د", text: $plan.morningWorkout, axis: .vertical) }
-                Section("الجيم") {
-                    Picker("تمرين الجيم", selection: $plan.gymWorkoutID) {
-                        Text("بدون جيم").tag(UUID?.none)
+                Section("الصبح") { TextField("مثلًا: كور + تنفّس ١٥ د", text: $plan.morningWorkout, axis: .vertical) }
+                Section {
+                    TextField(life.workout(plan.gymWorkoutID).map { "جيم: \($0.name)" } ?? "مثلًا: جيم صدر، أو راحة",
+                              text: $plan.evening, axis: .vertical)
+                } header: { Text("المسا") } footer: { Text("اكتبها بكلماتك. فاضي = اسم برنامج الجيم تحت، أو راحة.") }
+                Section {
+                    Picker("برنامج الجيم", selection: $plan.gymWorkoutID) {
+                        Text("بدون").tag(UUID?.none)
                         ForEach(life.data.workouts) { w in Text(w.name).tag(Optional(w.id)) }
                     }
-                }
-                Section("استشفاء") { TextField("إطالة، مشي، نوم بدري…", text: $plan.recovery, axis: .vertical) }
-                Section("خطة الأكل") { TextField("مثلًا: غدا رز ودجاج", text: $plan.nutrition, axis: .vertical) }
-                Section("أولويات اليوم") { TextField("أهم شي بهاليوم", text: $plan.priorities, axis: .vertical) }
+                } footer: { Text("اختياري: لو بدك تسجّل الأوزان بهاليوم.") }
             }
             .navigationTitle(LifeStore.weekdayName(weekday))
             .navigationBarTitleDisplayMode(.inline)
@@ -305,9 +303,6 @@ struct TasksCard: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle(title: "مهام \(life.dayLabel(date))")
             CardBox {
-                if !life.day(date).note.isEmpty {
-                    Label(life.day(date).note, systemImage: "note.text").font(.subheadline).foregroundStyle(.secondary)
-                }
                 ForEach(overdue) { t in
                     HStack {
                         Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.warning)
@@ -399,7 +394,6 @@ struct StatsEditor: View {
                     NumberField(title: "الكربوهيدرات", value: $t.carbs, unit: "غ")
                     NumberField(title: "الدهون", value: $t.fat, unit: "غ")
                     IntField(title: "الخطوات", value: $t.steps)
-                    IntField(title: "كاسات المي", value: $t.waterGlasses)
                 }
                 Section("الجسم") {
                     NumberField(title: "الطول", value: $t.heightCm, unit: "سم")

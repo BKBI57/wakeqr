@@ -55,6 +55,7 @@ final class LifeStoreTests: XCTestCase {
 
     func testGymBlockOnlyOnGymDays() {
         let store = LifeStore(fileURL: url)
+        store.data.routine = [Activity(title: "الجيم", minute: 18 * 60, kind: .gym)]
         // Starter week: gym on Sunday, nothing on Monday.
         let sunday = date("2026-12-20"), monday = date("2026-12-21")
         XCTAssertEqual(LifeStore.weekday(sunday), 1)
@@ -64,6 +65,7 @@ final class LifeStoreTests: XCTestCase {
 
     func testDayChangesDoNotLeakIntoOtherDays() {
         let store = LifeStore(fileURL: url)
+        store.data.routine = [Activity(title: "قرآن", minute: 6 * 60)]
         let sunday = date("2026-12-20"), nextSunday = date("2026-12-27")
         store.updateDay(sunday) { $0.morningWorkout = "سباحة" }
         XCTAssertEqual(store.morningWorkout(for: sunday), "سباحة")
@@ -196,22 +198,56 @@ final class LifeStoreTests: XCTestCase {
 
     // MARK: 3.0 — short routine, goals planner, Ahd
 
-    func testStarterRoutineIsShort() {
+    func testStarterRoutineIsEmpty() {
         let store = LifeStore(fileURL: url)
-        XCTAssertEqual(store.data.routine.count, 7)
-        XCTAssertEqual(store.data.routineVersion, 3)
+        XCTAssertTrue(store.data.routine.isEmpty)
+        XCTAssertEqual(store.data.routineVersion, 4)
     }
 
-    func testOldStarterRoutineIsShortenedButEditedOneIsKept() throws {
+    func testUneditedStarterRoutinesAreClearedButEditedOneIsKept() throws {
         var old = LifeStore.starterData()
         old.routineVersion = 0
         old.routine = LifeStore.oldStarterTitles.enumerated().map { Activity(title: $0.element, minute: 300 + $0.offset * 30) }
         try JSONEncoder().encode(old).write(to: url)
-        XCTAssertEqual(LifeStore(fileURL: url).data.routine.count, 7)
+        XCTAssertTrue(LifeStore(fileURL: url).data.routine.isEmpty)
+
+        old.routineVersion = 3
+        old.routine = LifeStore.shortRoutine()
+        try JSONEncoder().encode(old).write(to: url)
+        XCTAssertTrue(LifeStore(fileURL: url).data.routine.isEmpty)
 
         old.routine.append(Activity(title: "نشاط خاص فيني", minute: 1200))
         try JSONEncoder().encode(old).write(to: url)
-        XCTAssertEqual(LifeStore(fileURL: url).data.routine.count, LifeStore.oldStarterTitles.count + 1)
+        XCTAssertEqual(LifeStore(fileURL: url).data.routine.count, LifeStore.shortRoutine().count + 1)
+    }
+
+    func testPlannerWeeksCountFromFirstOfJanuary() {
+        XCTAssertEqual(Planner.week(date("2027-01-01")), 1)
+        XCTAssertEqual(Planner.week(date("2027-01-07")), 1)
+        XCTAssertEqual(Planner.week(date("2027-01-08")), 2)
+        XCTAssertEqual(Planner.weekDays(date("2027-01-10")).map { LifeStore.key($0) }.first, "2027-01-08")
+        XCTAssertEqual(Planner.weekDays(date("2027-01-10")).count, 7)
+        XCTAssertEqual(Planner.weekDays(date("2027-12-31")).count, 1, "the year's last block is one day")
+        XCTAssertEqual(Planner.dayOfYear(date("2027-02-01")), 32)
+        XCTAssertGreaterThanOrEqual(Planner.today, Planner.start)
+    }
+
+    func testWeekSummaryHasPrioritiesAndReview() {
+        let store = LifeStore(fileURL: url)
+        let sat = date("2027-01-09")
+        store.setTop3(0, "أولوية الأحد", on: date("2027-01-03"))
+        var r = WeeklyReview(); r.score = 8; r.wins = "خلصت المشروع"
+        store.setReview(r, for: sat)
+        let text = store.weekSummaryText(endingOn: sat)
+        XCTAssertTrue(text.contains("أولوية الأحد"))
+        XCTAssertTrue(text.contains("8/10"))
+        XCTAssertTrue(text.contains("خلصت المشروع"))
+    }
+
+    func testEveningFallsBackToGymProgram() {
+        let store = LifeStore(fileURL: url)
+        XCTAssertTrue(store.eveningText(1).contains(store.data.workouts[0].name), "Sunday is push day")
+        XCTAssertFalse(store.eveningText(2).isEmpty)
     }
 
     func testTop3AndGoalsSurviveARelaunch() {

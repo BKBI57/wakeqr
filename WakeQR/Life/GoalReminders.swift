@@ -26,7 +26,7 @@ enum GoalReminders {
                   fire > now else { continue }
             let content = UNMutableNotificationContent()
             content.title = FocusQuotes.line(for: day)
-            var body = life.focusLine(for: day) ?? "اكتب أهدافك بتبويب «أهدافي» عشان أذكّرك فيها كل يوم."
+            var body = life.focusLine(for: day) ?? "اكتب أهدافك بـ«يومي ← السنة/الربع» عشان أذكّرك فيها كل يوم."
             let top = life.top3(on: day).filter { !$0.isEmpty }
             if let first = top.first { body += "\nأولوية اليوم: \(first)" }
             content.body = body
@@ -41,8 +41,10 @@ enum GoalReminders {
         // Saturday evening: the weekly review.
         let review = UNMutableNotificationContent()
         review.title = "يوم المراجعة 📋"
-        review.body = "خمس دقايق: شو أنجزت هالأسبوع، شو فاتك وليش، وشو بتغيّر الأسبوع الجاي."
-        review.sound = .default
+        review.body = "خمس دقايق بتبويب الصحة ← التقدّم: شو أنجزت، شو فاتك وليش، وشو بتغيّر."
+        // Its own tone, so the review is recognisable without looking at the phone.
+        review.sound = UNNotificationSound(named: UNNotificationSoundName("review_tone.wav"))
+        review.interruptionLevel = .timeSensitive
         var at = DateComponents()
         at.weekday = 7
         at.hour = 20

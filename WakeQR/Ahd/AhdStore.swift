@@ -45,7 +45,7 @@ final class AhdStore: ObservableObject {
 
     nonisolated static let people: [(id: String, name: String)] = [
         ("barakat", "بركات"),
-        ("mahmoud", "محمود"),
+        ("mahmoud", "محمد"),
     ]
     nonisolated static func name(_ id: String) -> String {
         people.first { $0.id == id }?.name ?? id

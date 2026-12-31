@@ -46,10 +46,12 @@ extension LifeStore {
             d.week[i].morningWorkout = morning[i]
             d.week[i].gymWorkoutID = gym[i]
             d.week[i].recovery = gym[i] == nil ? "إطالة ١٠ د + نوم بدري" : "شاور بعد الجيم + إطالة"
+            d.week[i].evening = gym[i] == nil ? "راحة — مشي خفيف ٢٠ د" : ""
         }
 
-        d.routine = shortRoutine()
-        d.routineVersion = 3
+        // The routine starts empty: hours from 6:00 are there to fill in.
+        d.routine = []
+        d.routineVersion = 4
 
         d.liked = ["خبز عادي", "رز", "دجاج", "بطاطا", "فشار", "فواكه", "مكسرات", "تمر", "ساندويش", "شيك بروتين شوكولاتة", "حليب كامل الدسم"]
         d.disliked = ["موز", "لبن يوناني", "فليفلة حلوة", "بروكلي", "فاصوليا خضرا", "توست", "بيض مسلوق"]
@@ -83,13 +85,13 @@ extension LifeStore {
         "صلاة الضحى", "تعلّم الإسباني", "الفطور", "تخطيط الشغل وتنفيذه", "الجيم", "عشا خفيف وتحضير النوم",
     ]
 
-    /// Swaps the long starter routine for the short one, once. A routine the user changed is kept.
-    static func applyShortRoutine(_ d: inout LifeData) {
-        guard d.routineVersion < 3 else { return }
-        if !d.routine.isEmpty && d.routine.allSatisfy({ oldStarterTitles.contains($0.title) }) {
-            d.routine = shortRoutine()
-        }
-        d.routineVersion = 3
+    /// 4.0: the routine starts empty. A starter routine (long or short) that was never edited is
+    /// cleared once; anything the user added or renamed is kept.
+    static func applyEmptyRoutine(_ d: inout LifeData) {
+        guard d.routineVersion < 4 else { return }
+        let starter = oldStarterTitles.union(shortRoutine().map(\.title))
+        if d.routine.allSatisfy({ starter.contains($0.title) }) { d.routine = [] }
+        d.routineVersion = 4
     }
 
     static let whey = "Critical Whey شوكولاتة (سكوب)"
@@ -182,7 +184,10 @@ extension LifeStore {
         ]
 
         // Goals planner sample (CI screenshots only).
-        let year = Period.year(start), q = Period.quarter(start), m = Period.month(start)
+        let pt = Planner.today
+        let year = Period.year(pt), q = Period.quarter(pt), m = Period.month(pt)
+        d.goals.owner = "بركات"
+        d.goals.bestSelf = "منضبط، هادي، قوي"
         d.goals.vision = "صحتي ممتازة ووزني ٧٨ كغ عضل، شغلي ماشي ومستقر، وبحكي إسباني."
         d.goals.word = "الانضباط"
         d.goals.promise = "ما أرجع للسرير بعد الفجر."
@@ -204,19 +209,27 @@ extension LifeStore {
         var mp = MonthPlan()
         mp.focus = "الالتزام بالأكل والجيم"
         mp.habits = ["صحيان ٤:٤٥", "٢٦٠٠ سعرة", "قراءة", "إسباني"]
-        for back in 0..<10 {
-            let dk = key(day(back))
-            guard Period.month(day(back)) == m else { continue }
-            mp.ticks[dk] = back % 3 == 0 ? [0, 2] : [0, 1, 2, 3]
-            mp.book.pages[dk] = 10
-        }
+        mp.ticks[key(pt)] = [0, 2]
+        mp.book.pages[key(pt)] = 12
+        mp.dates = "١٥ — موعد تسليم المشروع\n٢٢ — عيد ميلاد أمي"
         mp.book.title = "العادات السبع للناس الأكثر فعالية"
         mp.book.author = "ستيفن كوفي"
         d.goals.months[m] = mp
-        var todayRec = d.days[key(start)] ?? DayRecord()
+        var todayRec = d.days[key(pt)] ?? DayRecord()
         todayRec.top3 = ["تسليم تصميم العميل", "الجيم: يوم الدفع", "٢٠ دقيقة إسباني"]
         todayRec.top3Done = [false, false, true]
-        d.days[key(start)] = todayRec
+        todayRec.note = "اتصل بالعميل قبل الساعة ١٢"
+        d.days[key(pt)] = todayRec
+        d.tasks += [
+            TaskItem(title: "تسليم تصميم العميل", day: key(pt), priority: .high),
+            TaskItem(title: "شراء أكل الأسبوع", day: key(pt), priority: .low, done: true),
+        ]
+        d.routine = [
+            Activity(title: "قرآن", minute: 6 * 60, duration: 20, icon: "book.closed.fill", reminder: true),
+            Activity(title: "إسباني", minute: 7 * 60, duration: 20, icon: "character.bubble.fill"),
+            Activity(title: "الشغل: أهم مهمة", minute: 9 * 60, duration: 180, icon: "briefcase.fill", reminder: true),
+            Activity(title: "الجيم", minute: 18 * 60, duration: 75, icon: "dumbbell.fill", kind: .gym),
+        ]
         return d
     }
 }

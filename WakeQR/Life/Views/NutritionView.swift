@@ -92,25 +92,32 @@ struct NutritionView: View {
         }
     }
 
+    /// One tap a day instead of counting glasses.
     private var waterCard: some View {
-        let water = life.day(date).water
-        let target = life.data.targets.waterGlasses
-        return CardBox {
-            HStack {
-                Image(systemName: "drop.fill").foregroundStyle(Theme.water)
-                Text("المي").font(.headline)
-                Spacer()
-                Text("\(water) / \(target) كاسات").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                Button { life.updateDay(date) { $0.water = max(0, $0.water - 1) } } label: { Image(systemName: "minus.circle") }
-                Button { life.updateDay(date) { $0.water += 1 } } label: { Image(systemName: "plus.circle.fill") }
-            }
-            .font(.title3)
-            HStack(spacing: 4) {
-                ForEach(0..<max(target, 1), id: \.self) { i in
-                    Capsule().fill(i < water ? Theme.water : Theme.track).frame(height: 6)
+        let done = life.day(date).water > 0
+        return Button {
+            life.updateDay(date) { $0.water = done ? 0 : 1 }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: done ? "drop.fill" : "drop")
+                    .font(.title3)
+                    .foregroundStyle(Theme.water)
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(Theme.water.opacity(0.14)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("شربت مي كفاية اليوم؟").font(.subheadline.weight(.semibold))
+                    Text(done ? "تمام ✓" : "علّم مرة وحدة بآخر اليوم").font(.caption).foregroundStyle(.secondary)
                 }
+                Spacer()
+                Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                    .font(.title2)
+                    .foregroundStyle(done ? Theme.water : Color.secondary.opacity(0.5))
             }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.hairline))
         }
+        .buttonStyle(.plain)
     }
 
     /// One-tap adds for the supplements in the food library.

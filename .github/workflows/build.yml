@@ -69,13 +69,15 @@ jobs:
             xcrun simctl io "$SIM" screenshot "shots/$1.png"
           }
           # First launch fills sample history; every later launch reads it back from disk.
-          shot 1-dashboard 1 "-seedDemo YES"
+          shot 1-day 1 "-seedDemo YES -plannerPage 0"
           shot 0-wakeqr 0
-          shot 2-goals 2
-          shot 3-ahd 3
-          shot 4-fitness 4 "-healthSection 0"
-          shot 5-nutrition 4 "-healthSection 1"
-          shot 6-progress 4 "-healthSection 2"
+          shot 2-month 1 "-plannerPage 1"
+          shot 2-quarter 1 "-plannerPage 2"
+          shot 2-year 1 "-plannerPage 3"
+          shot 3-ahd 2
+          shot 4-fitness 3 "-healthSection 0"
+          shot 5-nutrition 3 "-healthSection 1"
+          shot 6-progress 3 "-healthSection 2"
           ls -la shots
 
       - name: Upload screenshots

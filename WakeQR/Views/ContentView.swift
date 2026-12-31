@@ -30,10 +30,10 @@ struct ContentView: View {
     }
 }
 
-enum AppTab: Int { case wake = 0, dashboard, goals, ahd, health }
+enum AppTab: Int { case wake = 0, dashboard, ahd, health }
 
-/// Five tabs for three jobs: waking up (Wake QR), planning (يومي + أهدافي), and keeping the
-/// pledge (عهد). Fitness, nutrition and progress live together under الصحة.
+/// Four tabs: waking up (Wake QR), the planner (يومي: day, month, quarter, year), the pledge
+/// (عهد), and health (fitness, nutrition, progress).
 struct RootTabs: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var ahd: AhdStore
@@ -50,12 +50,8 @@ struct RootTabs: View {
             .tag(AppTab.wake)
 
             DashboardView()
-                .tabItem { Label("يومي", systemImage: "sun.max.fill") }
+                .tabItem { Label("يومي", systemImage: "book.pages.fill") }
                 .tag(AppTab.dashboard)
-
-            GoalsView()
-                .tabItem { Label("أهدافي", systemImage: "scope") }
-                .tag(AppTab.goals)
 
             AhdRootView()
                 .tabItem { Label("عهد", systemImage: "hand.raised.fill") }

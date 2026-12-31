@@ -92,6 +92,18 @@ struct SetAlarmView: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
+
+                    Toggle(isOn: $model.lateCheckEnabled) {
+                        Text("فحص الاستيقاظ بعد ٣٠ دقيقة")
+                            .font(.subheadline.bold())
+                    }
+                    .tint(.orange)
+                    .padding(.top, 8)
+
+                    Text("بعد نص ساعة من المسح يرن مرة ثانية، عشان تتأكد إنك ما رجعت نمت")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                 }
                 .padding(.horizontal, 28)
 

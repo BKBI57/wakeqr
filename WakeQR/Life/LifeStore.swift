@@ -22,8 +22,8 @@ final class LifeStore: ObservableObject {
         }
         // Files saved by 2.0 get the weekly meal plan once.
         if !data.mealPlanSeeded { LifeStore.applyStarterMealPlan(&data); save() }
-        // Files from 2.x get the short routine once (only if they never edited the old one).
-        if data.routineVersion < 3 { LifeStore.applyShortRoutine(&data); save() }
+        // Older files: an unedited starter routine is cleared once (4.0 starts empty).
+        if data.routineVersion < 4 { LifeStore.applyEmptyRoutine(&data); save() }
         // Write the starter file once so the first launch persists too.
         if !FileManager.default.fileExists(atPath: fileURL.path) { save() }
     }
@@ -171,6 +171,13 @@ final class LifeStore: ObservableObject {
     }
 
     func workout(_ id: UUID?) -> Workout? { data.workouts.first { $0.id == id } }
+
+    /// The evening session for a weekday in plain words.
+    func eveningText(_ wd: Int) -> String {
+        let p = weekPlan(wd)
+        if !p.evening.isEmpty { return p.evening }
+        return workout(p.gymWorkoutID).map { "جيم: \($0.name)" } ?? "راحة"
+    }
 
     // MARK: Tasks
 

@@ -112,7 +112,7 @@ extension LifeStore {
     }
 
     struct WeekStats: Equatable {
-        var routineDone = 0, routineTotal = 0
+        var habitTicks = 0, habitSlots = 0
         var top3Done = 0, top3Set = 0
         var tasksDone = 0
         var missedTasks: [String] = []
@@ -124,9 +124,9 @@ extension LifeStore {
         let cal = Calendar.current
         for back in 0..<7 {
             guard let d = cal.date(byAdding: .day, value: -back, to: saturday) else { continue }
-            let c = completion(on: d)
-            s.routineDone += c.done
-            s.routineTotal += c.total
+            let habits = month(Period.month(d)).habits.count
+            s.habitSlots += habits
+            s.habitTicks += (month(Period.month(d)).ticks[LifeStore.key(d)] ?? []).filter { $0 < habits }.count
             let rec = day(d)
             for i in 0..<3 where !rec.top3[i].trimmingCharacters(in: .whitespaces).isEmpty {
                 s.top3Set += 1
@@ -137,6 +137,53 @@ extension LifeStore {
             }
         }
         return s
+    }
+
+    /// The week as plain text, to share (WhatsApp, Notes, or paste it to Claude to review together).
+    func weekSummaryText(endingOn saturday: Date) -> String {
+        let cal = Calendar.current
+        let start = cal.date(byAdding: .day, value: -6, to: saturday) ?? saturday
+        let st = weekStats(endingOn: saturday)
+        let r = review(for: saturday)
+        func d(_ x: Date) -> String { x.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "ar"))) }
+        var lines = ["📋 مراجعة الأسبوع: \(d(start)) – \(d(saturday))",
+                     "الأولويات: \(st.top3Done) من \(st.top3Set) · المهام المنجزة: \(st.tasksDone) · العادات: \(st.habitTicks) من \(st.habitSlots)",
+                     ""]
+        lines.append("أولويات الأيام:")
+        for back in (0..<7).reversed() {
+            guard let x = cal.date(byAdding: .day, value: -back, to: saturday) else { continue }
+            let rec = day(x)
+            let items = (0..<3).compactMap { i -> String? in
+                let t = rec.top3[i].trimmingCharacters(in: .whitespaces)
+                return t.isEmpty ? nil : (rec.top3Done[i] ? "✓ " : "✗ ") + t
+            }
+            if !items.isEmpty { lines.append("• \(LifeStore.weekdayName(LifeStore.weekday(x))): " + items.joined(separator: "، ")) }
+        }
+        if !st.missedTasks.isEmpty {
+            lines.append("")
+            lines.append("مهام فاتتني: " + st.missedTasks.joined(separator: "، "))
+        }
+        let q = goals(in: Period.quarter(saturday))
+        if !q.isEmpty {
+            lines.append("")
+            lines.append("أهداف الربع:")
+            for (i, g) in q.enumerated() {
+                lines.append("\(i + 1). \(g.title) (\(g.steps.filter(\.done).count)/\(g.steps.count) خطوات)")
+            }
+        }
+        let m = goals(in: Period.month(saturday))
+        if !m.isEmpty {
+            lines.append("أهداف الشهر: " + m.map(\.title).joined(separator: "، "))
+        }
+        if !r.isEmpty {
+            lines.append("")
+            if r.score > 0 { lines.append("تقييمي: \(r.score)/10") }
+            if !r.wins.isEmpty { lines.append("أنجزت: \(r.wins)") }
+            if !r.missed.isEmpty { lines.append("فاتني: \(r.missed)" + (r.why.isEmpty ? "" : " — السبب: \(r.why)")) }
+            if !r.change.isEmpty { lines.append("بغيّر: \(r.change)") }
+            if !r.nextFocus.isEmpty { lines.append("أولويتي للأسبوع الجاي: \(r.nextFocus)") }
+        }
+        return lines.joined(separator: "\n")
     }
 
     // MARK: Focus line for the daily reminder

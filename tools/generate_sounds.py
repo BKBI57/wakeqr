@@ -157,6 +157,104 @@ def chime():
     return [max(-1.0, min(1.0, s)) for s in samples]
 
 
+def phone():
+    """Old telephone ring: 440+480 Hz, 2s ring / 1s pause with a 20 Hz tremolo."""
+    samples = []
+    n = int(TOTAL * RATE)
+    for i in range(n):
+        t = i / RATE
+        on = (t % 3.0) < 2.0
+        trem = 0.5 + 0.5 * math.sin(2 * math.pi * 20 * t)
+        s = (math.sin(2 * math.pi * 440 * t) + math.sin(2 * math.pi * 480 * t)) * 0.5
+        edge = min(1.0, i / (0.01 * RATE), (n - i) / (0.01 * RATE))
+        samples.append(0.9 * s * trem * (1.0 if on else 0.0) * edge)
+    return samples
+
+
+def warble():
+    """Fast warble between two pitches - like a smoke alarm, very hard to ignore."""
+    samples = []
+    phase = 0.0
+    n = int(TOTAL * RATE)
+    for i in range(n):
+        t = i / RATE
+        f = 2600.0 if int(t * 16) % 2 == 0 else 2000.0
+        phase += 2 * math.pi * f / RATE
+        gate = 1.0 if (t % 1.0) < 0.75 else 0.0
+        edge = min(1.0, i / (0.01 * RATE), (n - i) / (0.01 * RATE))
+        samples.append(0.8 * math.sin(phase) * gate * edge)
+    return samples
+
+
+def rising():
+    """Beeps that climb in pitch and get faster, then start again."""
+    samples = []
+    t = 0.0
+    while t < TOTAL:
+        for k in range(10):
+            f = 800.0 + k * 140.0
+            beep = 0.11
+            gap = max(0.03, 0.22 - k * 0.02)
+            m = int(beep * RATE)
+            for i in range(m):
+                x = 2 * math.pi * f * i / RATE
+                env = min(1.0, i / (0.004 * RATE), (m - i) / (0.004 * RATE))
+                samples.append(0.9 * max(-1.0, min(1.0, (math.sin(x) + 0.4 * math.sin(2 * x)) * 1.3)) * env)
+            samples.extend([0.0] * int(gap * RATE))
+            t += beep + gap
+        samples.extend([0.0] * int(0.4 * RATE))
+        t += 0.4
+    return samples[: int(TOTAL * RATE)]
+
+
+def horn():
+    """Low horn blasts - deep and loud."""
+    samples = []
+    n = int(TOTAL * RATE)
+    for i in range(n):
+        t = i / RATE
+        cyc = t % 1.6
+        gate = 1.0 if cyc < 1.0 else 0.0
+        s = sum(math.sin(2 * math.pi * 155.0 * h * t) / h for h in range(1, 7))
+        env = min(1.0, cyc / 0.03, max(0.0, (1.0 - cyc) / 0.05)) if gate else 0.0
+        edge = min(1.0, i / (0.01 * RATE), (n - i) / (0.01 * RATE))
+        samples.append(0.6 * max(-1.0, min(1.0, s)) * env * edge)
+    return samples
+
+
+def marimba():
+    """A soft wooden melody - the gentle option for light sleepers."""
+    samples = [0.0] * int(TOTAL * RATE)
+    melody = [659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25, 587.33]
+    step = 0.28
+    t0 = 0.0
+    k = 0
+    while t0 < TOTAL - 0.5:
+        f = melody[k % len(melody)]
+        start = int(t0 * RATE)
+        for i in range(min(int(0.9 * RATE), len(samples) - start)):
+            t = i / RATE
+            s = math.sin(2 * math.pi * f * t) + 0.25 * math.sin(2 * math.pi * f * 4 * t) * math.exp(-30 * t)
+            samples[start + i] += 0.6 * s * math.exp(-5.0 * t)
+        t0 += step
+        k += 1
+        if k % len(melody) == 0:
+            t0 += 0.8
+    return [max(-1.0, min(1.0, s)) for s in samples]
+
+
+def review_tone():
+    """Short, warm three-note call for the weekly review reminder (~3s)."""
+    dur = 3.0
+    samples = [0.0] * int(dur * RATE)
+    for j, f in enumerate([523.25, 783.99, 1046.50]):
+        start = int(j * 0.35 * RATE)
+        for i in range(len(samples) - start):
+            t = i / RATE
+            samples[start + i] += 0.45 * (math.sin(2 * math.pi * f * t) + 0.3 * math.sin(4 * math.pi * f * t)) * math.exp(-2.2 * t)
+    return [max(-1.0, min(1.0, s)) for s in samples]
+
+
 def silence_samples():
     n = 10 * RATE
     return [0.0004 * math.sin(2 * math.pi * 100.0 * i / RATE) for i in range(n)]
@@ -171,5 +269,11 @@ if __name__ == "__main__":
     write_wav(os.path.join(OUT_DIR, "alarm_urgent.wav"), urgent())
     write_wav(os.path.join(OUT_DIR, "alarm_buzzer.wav"), buzzer())
     write_wav(os.path.join(OUT_DIR, "alarm_chime.wav"), chime())
+    write_wav(os.path.join(OUT_DIR, "alarm_phone.wav"), phone())
+    write_wav(os.path.join(OUT_DIR, "alarm_warble.wav"), warble())
+    write_wav(os.path.join(OUT_DIR, "alarm_rising.wav"), rising())
+    write_wav(os.path.join(OUT_DIR, "alarm_horn.wav"), horn())
+    write_wav(os.path.join(OUT_DIR, "alarm_marimba.wav"), marimba())
+    write_wav(os.path.join(OUT_DIR, "review_tone.wav"), review_tone())
     write_wav(os.path.join(OUT_DIR, "silence.wav"), silence_samples())
-    print("wrote alarm_classic/siren/bell/digital/urgent/buzzer/chime + silence")
+    print("wrote 12 alarm tones + review tone + silence")
