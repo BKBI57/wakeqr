@@ -9,7 +9,7 @@ import UserNotifications
 enum ReminderGate {
     static var alarmActive = false
 
-    static let otherPrefixes = ["routine-", AhdNotifier.prefix, GoalReminders.prefix]
+    static let otherPrefixes = ["routine-", AhdNotifier.prefix, GoalReminders.prefix, DayReminders.prefix]
 
     static func clearOthers() {
         let center = UNUserNotificationCenter.current()

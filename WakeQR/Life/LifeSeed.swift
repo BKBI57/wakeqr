@@ -176,12 +176,6 @@ extension LifeStore {
                                                   sets: [SetLog(weight: w, reps: 10), SetLog(weight: w, reps: 10), SetLog(weight: w, reps: i == 2 ? 10 : 8)]))
             }
         }
-        d.tasks = [
-            TaskItem(title: "تسليم تصميم العميل", day: key(start), priority: .high),
-            TaskItem(title: "مراجعة درس الإسباني ٣", day: key(start), priority: .medium, done: true),
-            TaskItem(title: "شراء أكل الأسبوع", day: key(start), priority: .low),
-            TaskItem(title: "اجتماع الساعة ١١", day: key(cal.date(byAdding: .day, value: 1, to: start) ?? start), priority: .high),
-        ]
 
         // Goals planner sample (CI screenshots only).
         let pt = Planner.today
@@ -216,20 +210,42 @@ extension LifeStore {
         mp.book.author = "ستيفن كوفي"
         d.goals.months[m] = mp
         var todayRec = d.days[key(pt)] ?? DayRecord()
-        todayRec.top3 = ["تسليم تصميم العميل", "الجيم: يوم الدفع", "٢٠ دقيقة إسباني"]
-        todayRec.top3Done = [false, false, true]
+        todayRec.top3 = ["تسليم تصميم العميل", "موقع BKBI: صفحة الأسعار", "٢٠ دقيقة إسباني"]
+        todayRec.top3Done = [true, false, true]
+        todayRec.top3Minutes = [120, 90, 20]
+        todayRec.plan = "الصبح تصميم العميل، بعد الغدا موقع BKBI، وبالليل جيم وإسباني."
+        todayRec.morningDone = true
         todayRec.note = "اتصل بالعميل قبل الساعة ١٢"
+        let firstPeriods = PlannerSettings.defaultPeriods[DayKind.work.rawValue] ?? []
+        todayRec.periodDone = firstPeriods.prefix(2).map(\.id)
         d.days[key(pt)] = todayRec
+        var late = TaskItem(title: "رد على إيميلات الأسبوع", day: key(pt), priority: .medium, minutes: 30)
+        late.postponed = 1
         d.tasks += [
-            TaskItem(title: "تسليم تصميم العميل", day: key(pt), priority: .high),
-            TaskItem(title: "شراء أكل الأسبوع", day: key(pt), priority: .low, done: true),
+            TaskItem(title: "شراء أكل الأسبوع", day: key(pt), priority: .low, done: true, minutes: 45),
+            late,
+            TaskItem(title: "اتصال مع المحاسب", day: key(pt), priority: .medium, minutes: 15),
         ]
-        d.routine = [
-            Activity(title: "قرآن", minute: 6 * 60, duration: 20, icon: "book.closed.fill", reminder: true),
-            Activity(title: "إسباني", minute: 7 * 60, duration: 20, icon: "character.bubble.fill"),
-            Activity(title: "الشغل: أهم مهمة", minute: 9 * 60, duration: 180, icon: "briefcase.fill", reminder: true),
-            Activity(title: "الجيم", minute: 18 * 60, duration: 75, icon: "dumbbell.fill", kind: .gym),
-        ]
+        // Earlier days of this week and last week, so the week page has something to show.
+        for back in 1...9 {
+            guard let x = cal.date(byAdding: .day, value: -back, to: pt) else { continue }
+            var r = d.days[key(x)] ?? DayRecord()
+            r.morningDone = back % 4 != 0
+            r.top3 = ["مهمة الشغل الأهم", "خطوة بمشروع", back % 2 == 0 ? "قراءة ٢٠ صفحة" : ""]
+            r.top3Done = [true, back % 3 != 0, back % 2 == 0]
+            r.top3Minutes = [120, 60, 30]
+            r.periodDone = firstPeriods.prefix(back % 3 + 2).map(\.id)
+            d.days[key(x)] = r
+        }
+        if let g = d.goals.goals.first(where: { $0.period == q }) {
+            let threeAgo = cal.date(byAdding: .day, value: -3, to: pt) ?? pt
+            d.planner.checkIns = [
+                ProjectCheckIn(goal: g.id, day: key(cal.date(byAdding: .day, value: -8, to: pt) ?? pt), percent: 30),
+                ProjectCheckIn(goal: g.id, day: key(threeAgo), percent: 45, note: "خلصت الخطة", withFriend: true),
+            ]
+        }
+        d.planner.weekPlan["\(weekday(pt))|\(firstPeriods[0].id.uuidString)"] = "تصميم العميل + ردود"
+        d.planner.weekPlan["\(weekday(pt))|\(firstPeriods[2].id.uuidString)"] = "موقع BKBI"
         return d
     }
 }

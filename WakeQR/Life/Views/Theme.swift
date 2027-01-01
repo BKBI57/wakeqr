@@ -3,12 +3,14 @@ import SwiftUI
 /// One calm look for every dashboard screen: graphite background, soft cards with a hairline,
 /// muted accents (one per section). Change colours here only.
 enum Theme {
-    static let bg = Color(hex: 0x0B0C0F)
-    static let card = Color(hex: 0x15171C)
-    static let cardHigh = Color(hex: 0x1E2128)
+    static let bg = Color(hex: 0x07080B)
+    static let card = Color(hex: 0x12151B)
+    static let cardHigh = Color(hex: 0x1B2029)
     static let hairline = Color.white.opacity(0.06)
     static let track = Color.white.opacity(0.08)
-    static let accent = Color(hex: 0x6FD3C1)      // My Day (mint)
+    static let accent = Color(hex: 0x5B9DFF)      // My Day (calm blue)
+    static let accentSoft = Color(hex: 0x9CC3FF)  // lighter blue for text on dark
+    static let done = Color(hex: 0x5BC8A6)        // ticked
     static let fitness = Color(hex: 0xE9A66B)     // amber
     static let nutrition = Color(hex: 0x8CCB9B)   // sage
     static let progress = Color(hex: 0x94A3F5)    // periwinkle
@@ -19,7 +21,7 @@ enum Theme {
     static let water = Color(hex: 0x7FB8E6)
     static let steps = Color(hex: 0x7FC8D6)
     static let waist = Color(hex: 0xE39AB5)
-    static let goals = Color(hex: 0xE8C468)       // gold, like the paper planner
+    static let goals = Color(hex: 0x8DB6FF)       // soft blue (planner)
     static let ahd = Color(hex: 0xF0A27A)         // warm coral
     static let neutral = Color(hex: 0x9AA3AF)
     static let warning = Color(hex: 0xE9A66B)

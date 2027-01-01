@@ -208,6 +208,22 @@ struct QuarterPage: View {
                     addLink("الهدف \(list.count + 1)") { editing = Goal(title: "", period: key) }
                 }
             }
+            let hols = life.planner.holidays.filter { $0.hasPrefix(year) && Period.quarterNumber(LifeStore.date($0)) == quarter }.sorted()
+            NavigationLink { PlannerSettingsView() } label: {
+                CardBox {
+                    HStack {
+                        Image(systemName: "sun.max.fill").foregroundStyle(Theme.goals)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("إجازات الربع: \(hols.count) أيام").font(.subheadline.weight(.semibold))
+                            Text(hols.isEmpty ? "حدّد الإجازات المتوقعة لهالربع" : hols.map { shortDate($0) }.joined(separator: "، "))
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.left").font(.caption).foregroundStyle(.tertiary)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
         }
         .sheet(item: $editing) { g in GoalEditor(goal: g) }
     }
@@ -772,88 +788,3 @@ struct BookView: View {
     }
 }
 
-// MARK: - Saturday review
-
-struct WeeklyReviewView: View {
-    @EnvironmentObject private var life: LifeStore
-    @State var saturday: Date
-    @State private var r = WeeklyReview()
-
-    var body: some View {
-        let stats = life.weekStats(endingOn: saturday)
-        let start = Calendar.current.date(byAdding: .day, value: -6, to: saturday) ?? saturday
-        Form {
-            Section {
-                HStack {
-                    Button { move(-7) } label: { Image(systemName: "chevron.right") }
-                    Spacer()
-                    Text("\(shortDate(LifeStore.key(start))) – \(shortDate(LifeStore.key(saturday)))")
-                        .font(.subheadline.weight(.semibold))
-                    Spacer()
-                    Button { move(7) } label: { Image(systemName: "chevron.left") }
-                        .disabled(saturday >= LifeStore.saturday(endingWeekOf: Date()))
-                }
-                .buttonStyle(.plain)
-            }
-            Section("أرقام الأسبوع") {
-                stat("العادات", "\(stats.habitTicks) من \(stats.habitSlots)")
-                stat("الأولويات", "\(stats.top3Done) من \(stats.top3Set)")
-                stat("المهام المنجزة", "\(stats.tasksDone)")
-                if !stats.missedTasks.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("مهام فاتتك").font(.caption).foregroundStyle(.secondary)
-                        ForEach(Array(stats.missedTasks.prefix(8).enumerated()), id: \.offset) { _, t in
-                            Text("• \(t)").font(.footnote)
-                        }
-                    }
-                }
-            }
-            Section("تقييمي للأسبوع") {
-                HStack(spacing: 4) {
-                    ForEach(1...10, id: \.self) { n in
-                        Button { r.score = n } label: {
-                            Text("\(n)")
-                                .font(.caption.bold().monospacedDigit())
-                                .frame(maxWidth: .infinity, minHeight: 30)
-                                .background(Circle().fill(n <= r.score ? Theme.goals : Theme.track))
-                                .foregroundStyle(n <= r.score ? Color.black : Color.secondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            Section("شو أنجزت؟") { TextField("الإنجازات", text: $r.wins, axis: .vertical) }
-            Section("شو فاتني وليش؟") {
-                TextField("اللي ما صار", text: $r.missed, axis: .vertical)
-                TextField("السبب", text: $r.why, axis: .vertical)
-            }
-            Section("شو بغيّر بالروتين؟") { TextField("تعديل واحد واضح", text: $r.change, axis: .vertical) }
-            Section("أولويتي للأسبوع الجاي") { TextField("الأهم", text: $r.nextFocus, axis: .vertical) }
-            Section {
-                ShareLink(item: life.weekSummaryText(endingOn: saturday)) {
-                    Label("ابعت المراجعة كنص", systemImage: "square.and.arrow.up")
-                }
-            } footer: {
-                Text("كل شي بتكتبه محفوظ على تلفونك. هاد الزر بيطلّع الأسبوع كله كنص: ابعته لحالك على واتساب، أو الصقه بمحادثة مع Claude عشان نراجعه سوا.")
-            }
-        }
-        .navigationTitle("مراجعة الأسبوع")
-        .toolbar {
-            ShareLink(item: life.weekSummaryText(endingOn: saturday)) {
-                Image(systemName: "square.and.arrow.up")
-            }
-        }
-        .onAppear { r = life.review(for: saturday) }
-        .onChange(of: r) { _, v in life.setReview(v, for: saturday) }
-    }
-
-    private func move(_ days: Int) {
-        guard let d = Calendar.current.date(byAdding: .day, value: days, to: saturday) else { return }
-        saturday = d
-        r = life.review(for: d)
-    }
-
-    private func stat(_ title: String, _ value: String) -> some View {
-        HStack { Text(title); Spacer(); Text(value).monospacedDigit().foregroundStyle(.secondary) }
-    }
-}

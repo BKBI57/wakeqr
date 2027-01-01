@@ -69,11 +69,14 @@ jobs:
             xcrun simctl io "$SIM" screenshot "shots/$1.png"
           }
           # First launch fills sample history; every later launch reads it back from disk.
-          shot 1-day 1 "-seedDemo YES -plannerPage 0"
+          shot 1-day 1 "-seedDemo YES -plannerPage 0 -morningOpen YES"
+          shot 1-day-execution 1 "-plannerPage 0 -dayAnchor execution"
+          shot 1-day-periods 1 "-plannerPage 0 -dayAnchor periods"
           shot 0-wakeqr 0
-          shot 2-month 1 "-plannerPage 1"
-          shot 2-quarter 1 "-plannerPage 2"
-          shot 2-year 1 "-plannerPage 3"
+          shot 2-week 1 "-plannerPage 1"
+          shot 2-month 1 "-plannerPage 2"
+          shot 2-quarter 1 "-plannerPage 3"
+          shot 2-year 1 "-plannerPage 4"
           shot 3-ahd 2
           shot 4-fitness 3 "-healthSection 0"
           shot 5-nutrition 3 "-healthSection 1"

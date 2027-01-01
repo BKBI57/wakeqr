@@ -234,14 +234,103 @@ final class LifeStoreTests: XCTestCase {
 
     func testWeekSummaryHasPrioritiesAndReview() {
         let store = LifeStore(fileURL: url)
-        let sat = date("2027-01-09")
-        store.setTop3(0, "أولوية الأحد", on: date("2027-01-03"))
+        let day = date("2027-01-03")
+        store.setTop3(0, "أولوية الأحد", on: day)
+        store.toggleTop3(0, on: day)
         var r = WeeklyReview(); r.score = 8; r.wins = "خلصت المشروع"
-        store.setReview(r, for: sat)
-        let text = store.weekSummaryText(endingOn: sat)
+        store.setReview(r, for: date("2027-01-05"))
+        XCTAssertEqual(store.review(for: date("2027-01-01")).score, 8, "same planner week (1–7 Jan)")
+        XCTAssertEqual(store.review(for: date("2027-01-08")).score, 0, "next week")
+        let text = store.weekSummaryText(date("2027-01-02"))
         XCTAssertTrue(text.contains("أولوية الأحد"))
         XCTAssertTrue(text.contains("8/10"))
         XCTAssertTrue(text.contains("خلصت المشروع"))
+    }
+
+    func testDayKind() {
+        let store = LifeStore(fileURL: url)
+        let monday = date("2027-01-04"), tuesday = date("2027-01-05")
+        XCTAssertTrue(store.needsUniAnswer(monday))
+        XCTAssertEqual(store.dayKind(monday), .university)
+        store.setDayKind(.work, on: monday)
+        XCTAssertFalse(store.needsUniAnswer(monday))
+        XCTAssertEqual(store.dayKind(monday), .work)
+        XCTAssertEqual(store.dayKind(tuesday), .work)
+        store.data.planner.studyMode = true
+        XCTAssertEqual(store.dayKind(tuesday), .study)
+        XCTAssertEqual(store.dayKind(monday), .work, "a day's own choice wins")
+        store.data.planner.holidays = ["2027-01-05"]
+        XCTAssertEqual(store.dayKind(tuesday), .off)
+    }
+
+    func testMorningStepsAndOptionalShower() {
+        let store = LifeStore(fileURL: url)
+        let d = date("2027-01-04")
+        XCTAssertEqual(store.morningSteps(on: d).count, 5)
+        XCTAssertEqual(store.morningEnd(on: d), 8 * 60 + 30)
+        let shower = store.optionalMorning(notAddedOn: d).first!
+        store.toggleMorningExtra(shower.id, on: d)
+        XCTAssertEqual(store.morningSteps(on: d).count, 6)
+        XCTAssertEqual(store.morningEnd(on: d), 8 * 60 + 45)
+        XCTAssertEqual(store.morningSteps(on: date("2027-01-05")).count, 5, "only that day")
+    }
+
+    func testPostponeMovesToTomorrowAndCounts() {
+        let store = LifeStore(fileURL: url)
+        let d = date("2027-01-04"), next = date("2027-01-05")
+        store.addTask("رد على الإيميلات", minutes: 30, on: d)
+        store.setTop3(0, "تصميم العميل", on: d)
+        store.postponeAllUnfinished(from: d)
+        XCTAssertEqual(store.tasks(on: next).first?.postponed, 1)
+        XCTAssertEqual(store.tasks(on: next).first?.minutes, 30)
+        XCTAssertEqual(store.top3(on: next)[0], "تصميم العميل")
+        XCTAssertEqual(store.top3(on: d)[0], "")
+        XCTAssertEqual(store.unfinishedCount(on: d), 0)
+    }
+
+    func testDayProgressAndWeekReport() {
+        let store = LifeStore(fileURL: url)
+        let d = date("2027-01-05")
+        let periods = store.periods(on: d).count
+        XCTAssertEqual(store.dayProgress(d).total, 1 + periods)
+        store.toggleMorning(on: d)
+        store.addTask("مهمة", minutes: 60, on: d)
+        store.toggleTask(store.tasks(on: d)[0])
+        XCTAssertEqual(store.dayProgress(d).done, 2)
+        let rep = store.weekReport(d, upTo: date("2027-01-07"))
+        XCTAssertEqual(rep.mornings, 1)
+        XCTAssertEqual(rep.minutesDone, 60)
+        XCTAssertEqual(rep.days, 7)
+    }
+
+    func testProjectCheckIns() {
+        let store = LifeStore(fileURL: url)
+        let g = Goal(title: "مشروع", period: "2027-Q1")
+        store.saveGoal(g)
+        XCTAssertTrue(store.projectNeedsCheckIn(g, today: date("2027-01-04")))
+        store.addCheckIn(ProjectCheckIn(goal: g.id, day: "2027-01-03", percent: 40))
+        XCTAssertFalse(store.projectNeedsCheckIn(g, today: date("2027-01-05")))
+        XCTAssertTrue(store.projectNeedsCheckIn(g, today: date("2027-01-06")))
+        XCTAssertEqual(store.projectPercent(g, on: date("2027-01-10")), 40)
+        XCTAssertEqual(store.projectPercent(g, on: date("2027-01-02")), 0)
+    }
+
+    func testPeriodPlanFromWeekAndForOneDay() {
+        let store = LifeStore(fileURL: url)
+        let tue = date("2027-01-05"), nextTue = date("2027-01-12")
+        let p = store.periods(on: tue)[0]
+        store.setPeriodPlan("تصميم", p, on: tue, everyWeek: true)
+        XCTAssertEqual(store.periodPlan(p, on: nextTue), "تصميم")
+        store.setPeriodPlan("اجتماع", p, on: tue, everyWeek: false)
+        XCTAssertEqual(store.periodPlan(p, on: tue), "اجتماع")
+        XCTAssertEqual(store.periodPlan(p, on: nextTue), "تصميم")
+    }
+
+    func testOldTaskFilesStillLoad() throws {
+        let json = #"[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","title":"قديمة","day":"2027-01-01","priority":1,"done":false}]"#
+        let tasks = try JSONDecoder().decode([TaskItem].self, from: Data(json.utf8))
+        XCTAssertEqual(tasks.first?.postponed, 0)
+        XCTAssertNil(tasks.first?.minutes)
     }
 
     func testEveningFallsBackToGymProgram() {

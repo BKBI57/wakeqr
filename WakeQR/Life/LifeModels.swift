@@ -59,6 +59,23 @@ struct TaskItem: Codable, Identifiable, Equatable {
     var day: String
     var priority: Priority = .medium
     var done = false
+    /// Expected time in minutes (nil = not set).
+    var minutes: Int?
+    /// How many times it was moved to the next day.
+    var postponed = 0
+}
+
+extension TaskItem {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        day = try c.decodeIfPresent(String.self, forKey: .day) ?? ""
+        priority = try c.decodeIfPresent(Priority.self, forKey: .priority) ?? .medium
+        done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
+        minutes = try c.decodeIfPresent(Int.self, forKey: .minutes)
+        postponed = try c.decodeIfPresent(Int.self, forKey: .postponed) ?? 0
+    }
 }
 
 // MARK: Nutrition
@@ -210,6 +227,19 @@ struct DayRecord: Codable, Equatable {
     /// The day's three priorities (goals planner) and which of them are done.
     var top3: [String] = ["", "", ""]
     var top3Done: [Bool] = [false, false, false]
+    /// Expected minutes for each priority (0 = not set).
+    var top3Minutes: [Int] = [0, 0, 0]
+    /// Set = chosen for this day (uni or not, a holiday…); nil = follow the week.
+    var kind: DayKind?
+    /// The morning routine (6:00–8:30) ticked as one block.
+    var morningDone = false
+    /// Optional morning steps added for this day only (e.g. a shower).
+    var morningAdded: [UUID] = []
+    /// The rough plan written in the morning: "what I'll do today".
+    var plan = ""
+    /// Periods of the day marked done, and what to do in a period today (periodID -> text).
+    var periodDone: [UUID] = []
+    var periodText: [String: String] = [:]
 
     init() {}
 
@@ -227,6 +257,14 @@ struct DayRecord: Codable, Equatable {
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
         top3 = try c.decodeIfPresent([String].self, forKey: .top3) ?? ["", "", ""]
         top3Done = try c.decodeIfPresent([Bool].self, forKey: .top3Done) ?? [false, false, false]
+        top3Minutes = try c.decodeIfPresent([Int].self, forKey: .top3Minutes) ?? [0, 0, 0]
+        kind = try c.decodeIfPresent(DayKind.self, forKey: .kind)
+        morningDone = try c.decodeIfPresent(Bool.self, forKey: .morningDone) ?? false
+        morningAdded = try c.decodeIfPresent([UUID].self, forKey: .morningAdded) ?? []
+        plan = try c.decodeIfPresent(String.self, forKey: .plan) ?? ""
+        periodDone = try c.decodeIfPresent([UUID].self, forKey: .periodDone) ?? []
+        periodText = try c.decodeIfPresent([String: String].self, forKey: .periodText) ?? [:]
+        while top3Minutes.count < 3 { top3Minutes.append(0) }
         while top3.count < 3 { top3.append("") }
         while top3Done.count < 3 { top3Done.append(false) }
     }
@@ -253,6 +291,8 @@ struct LifeData: Codable, Equatable {
     var goals = GoalsData()
     /// 3 once the long starter routine of 2.x has been swapped for the short one.
     var routineVersion = 0
+    /// Morning routine, day periods, day kinds, reminders and project check-ins.
+    var planner = PlannerSettings()
 
     init() {}
 
@@ -275,5 +315,6 @@ struct LifeData: Codable, Equatable {
         mealPlanSeeded = try c.decodeIfPresent(Bool.self, forKey: .mealPlanSeeded) ?? false
         goals = try c.decodeIfPresent(GoalsData.self, forKey: .goals) ?? GoalsData()
         routineVersion = try c.decodeIfPresent(Int.self, forKey: .routineVersion) ?? 0
+        planner = try c.decodeIfPresent(PlannerSettings.self, forKey: .planner) ?? PlannerSettings()
     }
 }
