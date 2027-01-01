@@ -241,7 +241,7 @@ final class LifeStoreTests: XCTestCase {
         store.setReview(r, for: date("2027-01-05"))
         XCTAssertEqual(store.review(for: date("2027-01-01")).score, 8, "same planner week (1–7 Jan)")
         XCTAssertEqual(store.review(for: date("2027-01-08")).score, 0, "next week")
-        let text = store.weekSummaryText(date("2027-01-02"))
+        let text = store.weekSummaryText(date("2027-01-02"), upTo: date("2027-01-07"))
         XCTAssertTrue(text.contains("أولوية الأحد"))
         XCTAssertTrue(text.contains("8/10"))
         XCTAssertTrue(text.contains("خلصت المشروع"))

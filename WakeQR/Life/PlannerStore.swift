@@ -305,9 +305,9 @@ extension LifeStore {
     }
 
     /// The week as plain text, to share with a friend or paste to Claude.
-    func weekSummaryText(_ date: Date) -> String {
+    func weekSummaryText(_ date: Date, upTo today: Date = Date()) -> String {
         let days = weekDates(date)
-        let rep = weekReport(date)
+        let rep = weekReport(date, upTo: today)
         let prev = weekReport(previousWeek(date), upTo: previousWeek(date).addingTimeInterval(6 * 86400))
         let r = review(for: date)
         func d(_ x: Date) -> String { x.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "ar"))) }
