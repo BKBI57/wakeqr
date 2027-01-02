@@ -123,6 +123,17 @@ jobs:
           zip -qry WakeQR.ipa Payload
           ls -la WakeQR.ipa
 
+      - name: Simulator build for viewing in a browser (Appetize.io)
+        run: |
+          xcodebuild build \
+            -project WakeQR.xcodeproj -scheme WakeQR -configuration Release \
+            -sdk iphonesimulator -derivedDataPath build-web \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            > web-build.log 2>&1 || { tail -40 web-build.log; exit 1; }
+          (cd build-web/Build/Products/Release-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/WakeQR-sim.zip" WakeQR.app)
+          ls -la WakeQR-sim.zip
+
       - name: Commit screenshots and the IPA to previews/
         if: startsWith(github.ref_name, 'claude/')
         run: |
@@ -132,12 +143,14 @@ jobs:
           git fetch origin "$BRANCH"
           git checkout -B preview-update "origin/$BRANCH"
           mkdir -p previews
-          rm -f previews/*.png previews/WakeQR-*.ipa
+          rm -f previews/*.png previews/WakeQR-*.ipa previews/WakeQR-sim-*.zip
           cp shots/*.png previews/
           cp WakeQR.ipa previews/WakeQR.ipa
           # A second copy named after the version, so it is clear which build is installed.
           VERSION=$(grep -m1 'MARKETING_VERSION' project.yml | sed -E 's/.*"([^"]+)".*/\1/')
           cp WakeQR.ipa "previews/WakeQR-$VERSION.ipa"
+          rm -f previews/WakeQR-sim-*.zip
+          cp WakeQR-sim.zip "previews/WakeQR-sim-$VERSION.zip"
           git add -f previews
           if git diff --cached --quiet; then echo "No change"; exit 0; fi
           git commit -m "CI: screenshots + IPA for ${GITHUB_SHA::7} [skip ci]"
