@@ -2,8 +2,8 @@ import Foundation
 import UserNotifications
 
 /// Short reminders through the day ("day-" identifiers), for today and tomorrow:
-/// 6:10 write the 3 priorities and the rough plan · the start of each period with what's planned
-/// in it · 21:30 tick what got done and move the rest to tomorrow.
+/// 6:10 write the 3 priorities and the rough plan · the start time of each priority ·
+/// 21:30 tick what got done.
 /// Rebuilt whenever the plan changes and every time the app opens, so it keeps rolling forward.
 enum DayReminders {
     static let prefix = "day-"
@@ -36,15 +36,15 @@ enum DayReminders {
                 add("morning", day, p.morningReminderMinute, "صباح الخير ☀️", body)
             }
             if p.periodReminders {
-                for period in life.periods(on: day) {
-                    let plan = life.periodPlan(period, on: day)
-                    add(period.id.uuidString, day, period.start, "⏰ \(period.title) · \(period.timeText)",
-                        plan.isEmpty ? "شو بدك تعمل بهالفترة؟" : plan)
+                let rec = life.day(day)
+                for i in 0..<3 where rec.top3Start[i] >= 0 && !rec.top3[i].trimmingCharacters(in: .whitespaces).isEmpty && !rec.top3Done[i] {
+                    add("top\(i)", day, rec.top3Start[i], "⏰ \(rec.top3[i])",
+                        "من \(clock(rec.top3Start[i])) لـ \(clock(rec.top3End[i]))" + (rec.top3Notes[i].isEmpty ? "" : "\n\(rec.top3Notes[i])"))
                 }
             }
             if p.nightReminder {
                 add("night", day, p.nightMinute, "شو خلص اليوم؟ 🌙",
-                    "علّم على اللي خلص، والباقي أجّله لبكرا بكبسة وحدة.")
+                    "علّم على أولوياتك والسوشيال والجيم، وسجّل وزنك.")
             }
         }
         // Old ones are removed first, then the new set is added, in one go.

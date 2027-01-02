@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// «يومي»: three layers in one tab. Day (morning routine + the day's execution + the rest of
-/// the day), week (review every Friday), and the month, quarter and year pages of the planner.
+/// «يومي»: three layers in one tab. Day (quarter projects, morning routine, social media, food and
+/// gym, and the day's execution), week (review every Friday), and the month, quarter and year pages of the planner.
 struct DashboardView: View {
     @EnvironmentObject private var life: LifeStore
     enum Page: Int, CaseIterable {
@@ -36,7 +36,7 @@ struct DashboardView: View {
                     .padding(.bottom, 32)
                 }
                 .onAppear {
-                    // CI screenshots: -dayAnchor execution|periods scrolls the day page.
+                    // CI screenshots: -dayAnchor execution|blocks scrolls the day page.
                     if let anchor = UserDefaults.standard.string(forKey: "dayAnchor") {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { proxy.scrollTo(anchor, anchor: .top) }
                     }
@@ -48,7 +48,6 @@ struct DashboardView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
                         NavigationLink { PlannerSettingsView() } label: { Label("إعدادات يومي والمنبهات", systemImage: "gearshape") }
-                        NavigationLink { WeekPlanEditor() } label: { Label("جدول الأسبوع", systemImage: "calendar") }
                         NavigationLink { RoutineManagerView() } label: { Label("منبهات إضافية", systemImage: "bell") }
                     } label: { Image(systemName: "ellipsis.circle").font(.title3) }
                 }
@@ -72,9 +71,9 @@ struct DayPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            ProjectsBox(date: date)
             WeekBlockStrip(date: $date)
             TodayHeader(date: date)
-            if life.needsUniAnswer(date) { UniQuestionCard(date: date) }
             if let better = life.improvement(for: date) {
                 Label("تحسين هالأسبوع: \(better)", systemImage: "arrow.up.right.circle.fill")
                     .font(.footnote.weight(.semibold))
@@ -94,10 +93,12 @@ struct DayPage: View {
                 }
                 .buttonStyle(.plain)
             }
-            MorningCard(date: date)
+            VStack(spacing: 8) {
+                MorningCard(date: date)
+                SocialCard(date: date)
+                FoodGymCard(date: date).id("blocks")
+            }
             ExecutionCard(date: date).id("execution")
-            PeriodsCard(date: date).id("periods")
-            ProjectsCard(date: date)
             NotesCard(date: date)
             Text("«\(FocusQuotes.line(for: date))»")
                 .font(.footnote.italic())
@@ -115,7 +116,7 @@ struct DayPage: View {
     }
 }
 
-/// Seven days at a time, counted from 1 January: 1–7, 8–14, … with arrows for other weeks.
+/// Seven days at a time, Friday to Thursday, with arrows for other weeks.
 struct WeekBlockStrip: View {
     @Binding var date: Date
 

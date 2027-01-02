@@ -186,10 +186,18 @@ extension LifeStore {
 
     // MARK: The day's ring
 
-    /// What the ring counts: the morning block + the 3 priorities + the tasks + the day's periods.
+    /// What the ring counts: the morning block + the social media steps + the gym (on gym days)
+    /// + the 3 priorities + the extra tasks.
     func dayProgress(_ date: Date) -> (done: Int, total: Int) {
         let rec = day(date)
         var done = rec.morningDone ? 1 : 0, total = 1
+        let social = planner.social
+        total += social.count
+        done += social.filter { rec.socialDone.contains($0.id) }.count
+        if isGymDay(date) {
+            total += 1
+            if rec.gymDone { done += 1 }
+        }
         for i in 0..<3 where !rec.top3[i].trimmingCharacters(in: .whitespaces).isEmpty {
             total += 1
             if rec.top3Done[i] { done += 1 }
@@ -197,10 +205,68 @@ extension LifeStore {
         let ts = tasks(on: date)
         total += ts.count
         done += ts.filter(\.done).count
-        let ps = periods(on: date)
-        total += ps.count
-        done += ps.filter { rec.periodDone.contains($0.id) }.count
         return (done, total)
+    }
+
+    /// 3.3: the fitness week follows the gym days (gym programs now live in another app).
+    /// Evening texts the user wrote are kept; empty or starter ones become "جيم" or "راحة".
+    static func applyGymDays(_ d: inout LifeData) {
+        guard d.planner.fitnessVersion < 5 else { return }
+        for wd in 1...7 {
+            var p = d.week[wd - 1]
+            let starter = p.evening.isEmpty || p.evening.hasPrefix("راحة")
+            if starter { p.evening = d.planner.gymDays.contains(wd) ? "جيم" : "راحة" }
+            p.gymWorkoutID = nil
+            d.week[wd - 1] = p
+        }
+        d.planner.fitnessVersion = 5
+    }
+
+    // MARK: Social media
+
+    func toggleSocial(_ id: UUID, on date: Date) {
+        updateDay(date) { d in
+            if let i = d.socialDone.firstIndex(of: id) { d.socialDone.remove(at: i) } else { d.socialDone.append(id) }
+        }
+    }
+
+    func socialCount(on date: Date) -> Int {
+        let rec = day(date)
+        return planner.social.filter { rec.socialDone.contains($0.id) }.count
+    }
+
+    func socialComplete(on date: Date) -> Bool { !planner.social.isEmpty && socialCount(on: date) == planner.social.count }
+
+    // MARK: Food and gym
+
+    func isGymDay(_ date: Date) -> Bool { planner.gymDays.contains(Self.weekday(date)) }
+
+    func toggleGym(on date: Date) { updateDay(date) { $0.gymDone.toggle() } }
+
+    func setAteOut(_ on: Bool, excused: Bool = false, on date: Date) {
+        updateDay(date) { $0.ateOut = on; $0.ateOutExcused = on && excused }
+    }
+
+    func weight(on date: Date) -> Double? { bodyEntry(on: date)?.weight }
+
+    /// Meals out this week that count (an excused one doesn't).
+    func outsideMeals(weekOf date: Date, upTo today: Date = Date()) -> Int {
+        let limit = Self.key(today)
+        return weekDates(date).filter { Self.key($0) <= limit && day($0).ateOut && !day($0).ateOutExcused }.count
+    }
+
+    func gymCount(weekOf date: Date) -> Int { weekDates(date).filter { day($0).gymDone }.count }
+
+    // MARK: Priority times
+
+    func setTop3Time(_ i: Int, start: Int, end: Int, on date: Date) {
+        guard (0..<3).contains(i) else { return }
+        updateDay(date) { $0.top3Start[i] = start; $0.top3End[i] = end }
+    }
+
+    func setTop3Note(_ i: Int, _ text: String, on date: Date) {
+        guard (0..<3).contains(i) else { return }
+        updateDay(date) { $0.top3Notes[i] = text }
     }
 
     // MARK: Projects (the quarter's goals)
@@ -244,6 +310,9 @@ extension LifeStore {
         var tasksDone = 0, tasksTotal = 0
         var minutesDone = 0
         var periodsDone = 0, periodsTotal = 0
+        var socialSteps = 0, socialFullDays = 0
+        var gym = 0, outside = 0
+        var weightFirst: Double?, weightLast: Double?
         var wins: [String] = []
         var unfinished: [(title: String, postponed: Int)] = []
 
@@ -277,9 +346,14 @@ extension LifeStore {
                     r.unfinished.append((t.title, t.postponed))
                 }
             }
-            let ps = periods(on: d)
-            r.periodsTotal += ps.count
-            r.periodsDone += ps.filter { rec.periodDone.contains($0.id) }.count
+            r.socialSteps += socialCount(on: d)
+            if socialComplete(on: d) { r.socialFullDays += 1 }
+            if rec.gymDone { r.gym += 1 }
+            if rec.ateOut && !rec.ateOutExcused { r.outside += 1 }
+            if let w = weight(on: d) {
+                if r.weightFirst == nil { r.weightFirst = w }
+                r.weightLast = w
+            }
         }
         return r
     }
@@ -312,13 +386,18 @@ extension LifeStore {
         let r = review(for: date)
         func d(_ x: Date) -> String { x.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "ar"))) }
         var lines = ["📋 مراجعة الأسبوع \(Planner.week(days[0])): \(d(days[0])) – \(d(days[6]))",
-                     "روتين الصبح: \(rep.mornings)/\(max(rep.days, 1)) (الأسبوع الماضي \(prev.mornings))",
-                     "الأولويات: \(rep.top3Done) من \(rep.top3Set) · المهام: \(rep.tasksDone) من \(rep.tasksTotal)",
-                     "وقت الإنجاز: \(durationText(rep.minutesDone)) (الأسبوع الماضي \(durationText(prev.minutesDone)))"]
-        if !rep.wins.isEmpty { lines += ["", "أهم الإنجازات:"] + rep.wins.prefix(10).map { "✓ \($0)" } }
-        if !rep.unfinished.isEmpty {
-            lines += ["", "ما خلص:"] + rep.unfinished.prefix(10).map { "✗ \($0.title)" + ($0.postponed > 0 ? " (تأجل \($0.postponed))" : "") }
+                     "روتين الصبح: \(rep.mornings)/7 (الأسبوع الماضي \(prev.mornings)/7)",
+                     "سوشيال ميديا: \(rep.socialFullDays)/7 أيام كاملة · \(rep.socialSteps) خطوة",
+                     "الجيم: \(rep.gym)/\(planner.gymDays.count) · أكل من برا: \(rep.outside)/\(planner.outsideMealsPerWeek)"]
+        if let a = rep.weightFirst, let b = rep.weightLast {
+            lines.append("الوزن: \(String(format: "%.1f", a)) ← \(String(format: "%.1f", b)) كغ")
         }
+        if !r.socialFollowers.isEmpty || !r.socialViews.isEmpty || !r.socialPosts.isEmpty {
+            lines.append("إحصائيات السوشيال: متابعين \(r.socialFollowers) · مشاهدات \(r.socialViews) · فيديوهات \(r.socialPosts)")
+        }
+        if !r.socialNotes.isEmpty { lines.append("ملاحظات السوشيال: \(r.socialNotes)") }
+        if !r.areasNote.isEmpty { lines.append("ملاحظاتي: \(r.areasNote)") }
+        if !rep.wins.isEmpty { lines += ["", "أهم الإنجازات:"] + rep.wins.prefix(10).map { "✓ \($0)" } }
         let q = goals(in: Period.quarter(days[0]))
         if !q.isEmpty {
             lines += ["", "المشاريع:"]

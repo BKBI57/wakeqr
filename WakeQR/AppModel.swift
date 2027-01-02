@@ -19,8 +19,11 @@ final class AppModel: ObservableObject {
     /// stopping the alarm is the worst moment to be trusted with a cancel button; being awake
     /// two minutes later is real evidence you got up.
     static let followUpUnlockDelay: TimeInterval = 2 * 60
-    /// The second, later check: rings this long after the morning scan.
-    static let lateCheckDelay: TimeInterval = 30 * 60
+    /// The second, later check: rings this long after the morning scan. It stops with a plain
+    /// button (no QR), so it still works when you've already left the house.
+    static let lateCheckDelay: TimeInterval = 25 * 60
+    /// The heads-up notification comes this long before the late check rings.
+    static let lateCheckHeadsUp: TimeInterval = 5 * 60
 
     @Published private(set) var phase: Phase = .setup
     @Published var alarmHour: Int {
@@ -248,7 +251,7 @@ final class AppModel: ObservableObject {
         recordWake()
         stopEverything()
         phase = .goodMorning
-        // Morning alarm → 5-minute check (if on) → 30-minute check (if on) → done.
+        // Morning alarm → 5-minute check (if on) → 25-minute check (if on) → done.
         // Scanning the last check ends the day, so nothing loops.
         if !wasFollowUp {
             wakeScanAt = Date()
@@ -268,7 +271,8 @@ final class AppModel: ObservableObject {
     private func armFollowUp(stage: Int, due: Date) {
         let now = Date()
         // Cancelling unlocks 3 minutes before the ring (2 minutes after the scan for the 5-minute check).
-        let unlock = max(now, due.addingTimeInterval(-(Self.followUpDelay - Self.followUpUnlockDelay)))
+        // The late check can be cancelled any time: you may already be out.
+        let unlock = stage == 2 ? now : max(now, due.addingTimeInterval(-(Self.followUpDelay - Self.followUpUnlockDelay)))
         followUpStage = stage
         UserDefaults.standard.set(stage, forKey: "followUpStage")
         followUpDeadline = due
@@ -277,12 +281,29 @@ final class AppModel: ObservableObject {
         UserDefaults.standard.set(unlock, forKey: "followUpUnlockAt")
         // Safety net first: it clears pending requests, so the reminder has to be added after it.
         NotificationScheduler.scheduleSafetyNet(at: due, sound: alarmSound)
-        let minutesLeft = max(1, Int(due.timeIntervalSince(unlock) / 60))
-        NotificationScheduler.scheduleFollowUpReminder(at: unlock, minutesLeft: minutesLeft)
+        if stage == 2 {
+            let at = max(now.addingTimeInterval(5), due.addingTimeInterval(-Self.lateCheckHeadsUp))
+            NotificationScheduler.scheduleFollowUpReminder(at: at, minutesLeft: max(1, Int(due.timeIntervalSince(at) / 60)), late: true)
+        } else {
+            let minutesLeft = max(1, Int(due.timeIntervalSince(unlock) / 60))
+            NotificationScheduler.scheduleFollowUpReminder(at: unlock, minutesLeft: minutesLeft)
+        }
         startFollowUpTimer()
     }
 
-    /// Arms the 30-minute check, counted from the morning scan (at least a minute from now).
+    /// true while the late (25-minute) check is ringing: it stops with a button, not the QR.
+    var isLateCheckRing: Bool { isFollowUpRing && followUpStage == 2 }
+
+    /// Stops the late check without scanning. Only that ring can be stopped this way.
+    func stopLateCheck() {
+        guard isLateCheckRing else { return }
+        stopEverything()
+        followUpStage = 1
+        UserDefaults.standard.set(1, forKey: "followUpStage")
+        phase = .goodMorning
+    }
+
+    /// Arms the 25-minute check, counted from the morning scan (at least a minute from now).
     private func armLateCheckIfNeeded() {
         guard lateCheckEnabled, let wake = wakeScanAt else { return }
         let due = max(wake.addingTimeInterval(Self.lateCheckDelay), Date().addingTimeInterval(60))
@@ -313,7 +334,7 @@ final class AppModel: ObservableObject {
         let stage = followUpStage
         clearFollowUp()
         NotificationScheduler.cancelAll()
-        // Confirming you're up skips this check only; the 30-minute one still comes.
+        // Confirming you're up skips this check only; the 25-minute one still comes.
         if stage == 1 { armLateCheckIfNeeded() }
     }
 

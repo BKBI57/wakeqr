@@ -264,6 +264,8 @@ struct MonthPage: View {
             }
             .buttonStyle(.plain)
 
+            MonthAreasCard(month: month)
+
             VStack(alignment: .leading, spacing: 10) {
                 SectionTitle(title: "أهداف \(Period.monthName(month))")
                 CardBox {

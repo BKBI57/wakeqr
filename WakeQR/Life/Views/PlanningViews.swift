@@ -210,15 +210,8 @@ struct WeekdayEditor: View {
             Form {
                 Section("الصبح") { TextField("مثلًا: كور + تنفّس ١٥ د", text: $plan.morningWorkout, axis: .vertical) }
                 Section {
-                    TextField(life.workout(plan.gymWorkoutID).map { "جيم: \($0.name)" } ?? "مثلًا: جيم صدر، أو راحة",
-                              text: $plan.evening, axis: .vertical)
-                } header: { Text("المسا") } footer: { Text("اكتبها بكلماتك. فاضي = اسم برنامج الجيم تحت، أو راحة.") }
-                Section {
-                    Picker("برنامج الجيم", selection: $plan.gymWorkoutID) {
-                        Text("بدون").tag(UUID?.none)
-                        ForEach(life.data.workouts) { w in Text(w.name).tag(Optional(w.id)) }
-                    }
-                } footer: { Text("اختياري: لو بدك تسجّل الأوزان بهاليوم.") }
+                    TextField("مثلًا: جيم، أو راحة", text: $plan.evening, axis: .vertical)
+                } header: { Text("المسا") } footer: { Text("اكتبها بكلماتك.") }
             }
             .navigationTitle(LifeStore.weekdayName(weekday))
             .navigationBarTitleDisplayMode(.inline)

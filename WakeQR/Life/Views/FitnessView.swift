@@ -1,8 +1,8 @@
 import SwiftUI
 import Charts
 
-/// Fitness, kept simple: the week, each day with its morning and evening session in plain words.
-/// Gym programs and weight logging are one tap further, for when you want them.
+/// Fitness, kept simple: the week from Saturday, each day with its morning and evening session in
+/// plain words. Gym programs live in a separate app.
 struct FitnessView: View {
     @EnvironmentObject private var life: LifeStore
     @State private var editingDay: Int?
@@ -14,38 +14,8 @@ struct FitnessView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("اضغط على أي يوم لتعدّل تمرينه.")
                         .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
-                    if let gym = life.gymWorkout(for: today) {
-                        NavigationLink { WorkoutSessionView(workout: gym, date: today) } label: {
-                            HStack {
-                                Label("سجّل أوزان جيم اليوم: \(gym.name)", systemImage: "play.circle.fill")
-                                    .font(.subheadline.weight(.semibold))
-                                Spacer()
-                            }
-                            .foregroundStyle(.black)
-                            .padding(14)
-                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.fitness))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    ForEach(1...7, id: \.self) { wd in dayCard(wd) }
-                    NavigationLink { GymProgramsView() } label: {
-                        CardBox {
-                            HStack(spacing: 12) {
-                                Image(systemName: "dumbbell.fill")
-                                    .foregroundStyle(Theme.fitness)
-                                    .frame(width: 34, height: 34)
-                                    .background(Circle().fill(Theme.fitness.opacity(0.12)))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("برامج الجيم وتسجيل الأوزان").font(.subheadline.weight(.semibold))
-                                    Text("\(life.data.workouts.count) برامج").font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.left").font(.caption).foregroundStyle(.tertiary)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.top, 8)
+                    // Saturday first. Gym days come from «إعدادات يومي».
+                    ForEach([7, 1, 2, 3, 4, 5, 6], id: \.self) { wd in dayCard(wd) }
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 30)

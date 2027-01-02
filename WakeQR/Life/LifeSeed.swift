@@ -52,6 +52,7 @@ extension LifeStore {
         // The routine starts empty: hours from 6:00 are there to fill in.
         d.routine = []
         d.routineVersion = 4
+        applyGymDays(&d)
 
         d.liked = ["خبز عادي", "رز", "دجاج", "بطاطا", "فشار", "فواكه", "مكسرات", "تمر", "ساندويش", "شيك بروتين شوكولاتة", "حليب كامل الدسم"]
         d.disliked = ["موز", "لبن يوناني", "فليفلة حلوة", "بروكلي", "فاصوليا خضرا", "توست", "بيض مسلوق"]
@@ -212,12 +213,14 @@ extension LifeStore {
         var todayRec = d.days[key(pt)] ?? DayRecord()
         todayRec.top3 = ["تسليم تصميم العميل", "موقع BKBI: صفحة الأسعار", "٢٠ دقيقة إسباني"]
         todayRec.top3Done = [true, false, true]
-        todayRec.top3Minutes = [120, 90, 20]
+        todayRec.top3Start = [9 * 60, 13 * 60, 21 * 60]
+        todayRec.top3End = [11 * 60, 15 * 60, 21 * 60 + 20]
+        todayRec.top3Notes = ["ابعتله النسخة الثانية", "", ""]
+        todayRec.socialDone = Array(d.planner.social.prefix(2).map(\.id))
+        todayRec.gymDone = false
         todayRec.plan = "الصبح تصميم العميل، بعد الغدا موقع BKBI، وبالليل جيم وإسباني."
         todayRec.morningDone = true
         todayRec.note = "اتصل بالعميل قبل الساعة ١٢"
-        let firstPeriods = PlannerSettings.defaultPeriods[DayKind.work.rawValue] ?? []
-        todayRec.periodDone = firstPeriods.prefix(2).map(\.id)
         d.days[key(pt)] = todayRec
         var late = TaskItem(title: "رد على إيميلات الأسبوع", day: key(pt), priority: .medium, minutes: 30)
         late.postponed = 1
@@ -233,8 +236,9 @@ extension LifeStore {
             r.morningDone = back % 4 != 0
             r.top3 = ["مهمة الشغل الأهم", "خطوة بمشروع", back % 2 == 0 ? "قراءة ٢٠ صفحة" : ""]
             r.top3Done = [true, back % 3 != 0, back % 2 == 0]
-            r.top3Minutes = [120, 60, 30]
-            r.periodDone = firstPeriods.prefix(back % 3 + 2).map(\.id)
+            r.socialDone = Array(d.planner.social.prefix(back % 3 == 0 ? 2 : 3).map(\.id))
+            r.gymDone = d.planner.gymDays.contains(weekday(x)) && back % 5 != 0
+            r.ateOut = back == 2 || back == 6
             d.days[key(x)] = r
         }
         if let g = d.goals.goals.first(where: { $0.period == q }) {
@@ -244,8 +248,6 @@ extension LifeStore {
                 ProjectCheckIn(goal: g.id, day: key(threeAgo), percent: 45, note: "خلصت الخطة", withFriend: true),
             ]
         }
-        d.planner.weekPlan["\(weekday(pt))|\(firstPeriods[0].id.uuidString)"] = "تصميم العميل + ردود"
-        d.planner.weekPlan["\(weekday(pt))|\(firstPeriods[2].id.uuidString)"] = "موقع BKBI"
         return d
     }
 }

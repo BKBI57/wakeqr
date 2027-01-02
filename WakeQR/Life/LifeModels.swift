@@ -240,6 +240,16 @@ struct DayRecord: Codable, Equatable {
     /// Periods of the day marked done, and what to do in a period today (periodID -> text).
     var periodDone: [UUID] = []
     var periodText: [String: String] = [:]
+    /// A note and a time window (minutes after midnight, -1 = none) for each priority.
+    var top3Notes: [String] = ["", "", ""]
+    var top3Start: [Int] = [-1, -1, -1]
+    var top3End: [Int] = [-1, -1, -1]
+    /// Social media steps ticked today.
+    var socialDone: [UUID] = []
+    /// Food and gym: went to the gym, ate out (and whether there was a real excuse).
+    var gymDone = false
+    var ateOut = false
+    var ateOutExcused = false
 
     init() {}
 
@@ -264,6 +274,16 @@ struct DayRecord: Codable, Equatable {
         plan = try c.decodeIfPresent(String.self, forKey: .plan) ?? ""
         periodDone = try c.decodeIfPresent([UUID].self, forKey: .periodDone) ?? []
         periodText = try c.decodeIfPresent([String: String].self, forKey: .periodText) ?? [:]
+        top3Notes = try c.decodeIfPresent([String].self, forKey: .top3Notes) ?? ["", "", ""]
+        top3Start = try c.decodeIfPresent([Int].self, forKey: .top3Start) ?? [-1, -1, -1]
+        top3End = try c.decodeIfPresent([Int].self, forKey: .top3End) ?? [-1, -1, -1]
+        socialDone = try c.decodeIfPresent([UUID].self, forKey: .socialDone) ?? []
+        gymDone = try c.decodeIfPresent(Bool.self, forKey: .gymDone) ?? false
+        ateOut = try c.decodeIfPresent(Bool.self, forKey: .ateOut) ?? false
+        ateOutExcused = try c.decodeIfPresent(Bool.self, forKey: .ateOutExcused) ?? false
+        while top3Notes.count < 3 { top3Notes.append("") }
+        while top3Start.count < 3 { top3Start.append(-1) }
+        while top3End.count < 3 { top3End.append(-1) }
         while top3Minutes.count < 3 { top3Minutes.append(0) }
         while top3.count < 3 { top3.append("") }
         while top3Done.count < 3 { top3Done.append(false) }

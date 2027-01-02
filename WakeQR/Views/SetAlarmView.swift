@@ -94,13 +94,13 @@ struct SetAlarmView: View {
                         .multilineTextAlignment(.center)
 
                     Toggle(isOn: $model.lateCheckEnabled) {
-                        Text("فحص الاستيقاظ بعد ٣٠ دقيقة")
+                        Text("فحص الاستيقاظ بعد ٢٥ دقيقة")
                             .font(.subheadline.bold())
                     }
                     .tint(.orange)
                     .padding(.top, 8)
 
-                    Text("بعد نص ساعة من المسح يرن مرة ثانية، عشان تتأكد إنك ما رجعت نمت")
+                    Text("بعد ٢٥ دقيقة من المسح يرن مرة ثانية. بيجيك إشعار قبله بـ٥ دقايق، وبتطفيه بزر عادي بدون QR.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

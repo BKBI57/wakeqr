@@ -143,6 +143,13 @@ struct WeeklyReview: Codable, Equatable {
     var why = ""
     var change = ""
     var nextFocus = ""
+    /// Social media numbers of the week, written by hand.
+    var socialFollowers = ""
+    var socialViews = ""
+    var socialPosts = ""
+    var socialNotes = ""
+    /// Notes on the three personal areas (morning, social media, food and gym).
+    var areasNote = ""
 
     init() {}
 
@@ -154,9 +161,17 @@ struct WeeklyReview: Codable, Equatable {
         why = try c.decodeIfPresent(String.self, forKey: .why) ?? ""
         change = try c.decodeIfPresent(String.self, forKey: .change) ?? ""
         nextFocus = try c.decodeIfPresent(String.self, forKey: .nextFocus) ?? ""
+        socialFollowers = try c.decodeIfPresent(String.self, forKey: .socialFollowers) ?? ""
+        socialViews = try c.decodeIfPresent(String.self, forKey: .socialViews) ?? ""
+        socialPosts = try c.decodeIfPresent(String.self, forKey: .socialPosts) ?? ""
+        socialNotes = try c.decodeIfPresent(String.self, forKey: .socialNotes) ?? ""
+        areasNote = try c.decodeIfPresent(String.self, forKey: .areasNote) ?? ""
     }
 
-    var isEmpty: Bool { score == 0 && wins.isEmpty && missed.isEmpty && change.isEmpty && nextFocus.isEmpty }
+    var isEmpty: Bool {
+        score == 0 && wins.isEmpty && missed.isEmpty && change.isEmpty && nextFocus.isEmpty
+            && socialFollowers.isEmpty && socialViews.isEmpty && socialPosts.isEmpty && socialNotes.isEmpty && areasNote.isEmpty
+    }
 }
 
 struct GoalsData: Codable, Equatable {
@@ -252,16 +267,21 @@ enum Planner {
 
     static func dayOfYear(_ d: Date) -> Int { Calendar.current.ordinality(of: .day, in: .year, for: d) ?? 1 }
     static func daysInYear(_ d: Date) -> Int { Calendar.current.range(of: .day, in: .year, for: d)?.count ?? 365 }
-    static func week(_ d: Date) -> Int { (dayOfYear(d) - 1) / 7 + 1 }
-
-    /// The seven days of the block that contains `d` (the last block of the year may be shorter).
+    /// The week always starts on Friday (the weekly schedule is set on Fridays).
     static func weekDays(_ d: Date) -> [Date] {
         let cal = Calendar.current
         let day = cal.startOfDay(for: d)
-        let first = cal.date(byAdding: .day, value: -((dayOfYear(day) - 1) % 7), to: day) ?? day
-        let year = cal.component(.year, from: day)
+        let back = (cal.component(.weekday, from: day) - 6 + 7) % 7      // days since Friday
+        let first = cal.date(byAdding: .day, value: -back, to: day) ?? day
         return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: first) }
-            .filter { cal.component(.year, from: $0) == year }
+    }
+
+    /// Week number in the year: the week holding 1 January is week 1.
+    static func week(_ d: Date) -> Int {
+        let cal = Calendar.current
+        var c = DateComponents(); c.year = cal.component(.year, from: d); c.month = 1; c.day = 1
+        guard let jan1 = cal.date(from: c), let first = weekDays(jan1).first, let mine = weekDays(d).first else { return 1 }
+        return (cal.dateComponents([.day], from: first, to: mine).day ?? 0) / 7 + 1
     }
 
     static let hijriFormatter: DateFormatter = {

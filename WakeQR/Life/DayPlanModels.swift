@@ -136,6 +136,16 @@ struct PlannerSettings: Codable, Equatable {
     var nightMinute = 21 * 60 + 30        // 21:30: what got done, move the rest to tomorrow
     var reviewReminder = true
     var reviewMinute = 20 * 60 + 30       // Friday 20:30
+    /// The daily social media steps (no times): idea, edit, shoot.
+    var social: [SocialStep] = PlannerSettings.defaultSocial
+    /// Gym days (1 = Sunday … 7 = Saturday): Saturday, Sunday, Monday, Wednesday, Thursday.
+    var gymDays: [Int] = [7, 1, 2, 4, 5]
+    /// Meals from outside allowed per week before it counts as a slip.
+    var outsideMealsPerWeek = 1
+    /// Colour of the pinned quarter-projects box (index into Theme.projectColors).
+    var projectsColor = 0
+    /// 5 once the fitness week follows the gym days above.
+    var fitnessVersion = 0
 
     init() {}
 
@@ -157,7 +167,18 @@ struct PlannerSettings: Codable, Equatable {
         nightMinute = try c.decodeIfPresent(Int.self, forKey: .nightMinute) ?? d.nightMinute
         reviewReminder = try c.decodeIfPresent(Bool.self, forKey: .reviewReminder) ?? true
         reviewMinute = try c.decodeIfPresent(Int.self, forKey: .reviewMinute) ?? d.reviewMinute
+        social = try c.decodeIfPresent([SocialStep].self, forKey: .social) ?? d.social
+        gymDays = try c.decodeIfPresent([Int].self, forKey: .gymDays) ?? d.gymDays
+        outsideMealsPerWeek = try c.decodeIfPresent(Int.self, forKey: .outsideMealsPerWeek) ?? 1
+        projectsColor = try c.decodeIfPresent(Int.self, forKey: .projectsColor) ?? 0
+        fitnessVersion = try c.decodeIfPresent(Int.self, forKey: .fitnessVersion) ?? 0
     }
+
+    static let defaultSocial: [SocialStep] = [
+        SocialStep(title: "لقيت فكرة للفيديو اليوم"),
+        SocialStep(title: "مونتاج فيديو امبارح"),
+        SocialStep(title: "تصوير فيديو اليوم"),
+    ]
 
     static let defaultMorning: [MorningStep] = [
         MorningStep(title: "الاستيقاظ وترتيب السرير", minutes: 30, details: "اكتب أهم ٣ لليوم وخطة سريعة"),
@@ -204,4 +225,18 @@ func durationText(_ minutes: Int) -> String {
     let h = minutes / 60, m = minutes % 60
     if h == 0 { return "\(m) د" }
     return m == 0 ? "\(h) س" : "\(h) س \(m) د"
+}
+
+/// One daily social media step.
+struct SocialStep: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var title: String
+
+    init(title: String) { self.title = title }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+    }
 }

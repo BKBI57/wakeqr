@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// «الأسبوع»: the week at a glance and the Friday review. Weeks are the planner's 7-day blocks.
+/// «الأسبوع»: the week at a glance and the Friday review. Weeks run Friday to Thursday.
 struct WeekPage: View {
     @EnvironmentObject private var life: LifeStore
     @Binding var date: Date
@@ -13,12 +13,12 @@ struct WeekPage: View {
         let prev = life.weekReport(prevStart, upTo: prevStart.addingTimeInterval(6 * 86400))
         VStack(alignment: .leading, spacing: 18) {
             header(days)
-            tiles(rep, prev)
+            AreasDashboard(rep: rep, prev: prev, note: $r.areasNote)
             routineChart(days)
             projects(days)
             listCard("أهم الإنجازات", "star.fill", rep.wins.isEmpty ? ["لسا ما في إنجازات معلّمة هالأسبوع."] : Array(rep.wins.prefix(8)),
                      tint: Theme.done)
-            unfinished(rep)
+            socialStats
             reviewForm
         }
         .onAppear { r = life.review(for: date) }
@@ -52,38 +52,6 @@ struct WeekPage: View {
 
     private func move(_ d: Int) {
         if let x = Calendar.current.date(byAdding: .day, value: d, to: life.weekStart(date)) { date = max(Planner.start, x) }
-    }
-
-    // MARK: Numbers vs last week
-
-    private func tiles(_ rep: LifeStore.WeekReport, _ prev: LifeStore.WeekReport) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-            tile("روتين الصبح", "\(rep.mornings)/\(max(rep.days, 1))", rep.mornings - prev.mornings, "sunrise.fill")
-            tile("الأولويات", "\(rep.top3Done)/\(rep.top3Set)", rep.top3Done - prev.top3Done, "3.circle.fill")
-            tile("المهام", "\(rep.tasksDone)/\(rep.tasksTotal)", rep.tasksDone - prev.tasksDone, "checklist")
-            tile("وقت الإنجاز", durationText(rep.minutesDone), (rep.minutesDone - prev.minutesDone) / 60, "clock.fill", unit: "س")
-        }
-    }
-
-    private func tile(_ title: String, _ value: String, _ delta: Int, _ icon: String, unit: String = "") -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Image(systemName: icon).font(.caption).foregroundStyle(Theme.accent)
-                Text(title).font(.caption).foregroundStyle(.secondary)
-                Spacer()
-            }
-            Text(value).font(.title2.bold().monospacedDigit())
-            HStack(spacing: 3) {
-                Image(systemName: delta > 0 ? "arrow.up" : (delta < 0 ? "arrow.down" : "equal"))
-                Text(delta == 0 ? "زي الأسبوع الماضي" : "\(abs(delta))\(unit) عن الأسبوع الماضي")
-            }
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(delta > 0 ? Theme.done : (delta < 0 ? Theme.danger : Color.secondary))
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.hairline))
     }
 
     // MARK: Routine commitment, day by day
@@ -170,23 +138,30 @@ struct WeekPage: View {
         }
     }
 
-    private func unfinished(_ rep: LifeStore.WeekReport) -> some View {
-        PlannerCard(title: "ما خلص", icon: "tray.full") {
-            if rep.unfinished.isEmpty {
-                Text("كلشي خلص 👏").font(.subheadline).foregroundStyle(.secondary)
+    // MARK: Social media numbers (written by hand every Friday)
+
+    private var socialStats: some View {
+        PlannerCard(title: "إحصائيات السوشيال ميديا", icon: "chart.line.uptrend.xyaxis") {
+            HStack(spacing: 8) {
+                statField("متابعين", $r.socialFollowers)
+                statField("مشاهدات", $r.socialViews)
+                statField("فيديوهات", $r.socialPosts)
             }
-            ForEach(Array(rep.unfinished.prefix(10).enumerated()), id: \.offset) { _, u in
-                HStack {
-                    Text(u.title).font(.subheadline)
-                    Spacer()
-                    if u.postponed > 0 {
-                        Text("تأجلت \(u.postponed)").font(.caption2.bold())
-                            .padding(.horizontal, 7).padding(.vertical, 2)
-                            .background(Capsule().fill(Theme.warning.opacity(0.18))).foregroundStyle(Theme.warning)
-                    }
-                }
-            }
+            field("شو زبط وشو لا بالمحتوى", $r.socialNotes)
         }
+    }
+
+    private func statField(_ title: String, _ text: Binding<String>) -> some View {
+        VStack(spacing: 4) {
+            TextField("—", text: text)
+                .keyboardType(.numbersAndPunctuation)
+                .multilineTextAlignment(.center)
+                .font(.headline.monospacedDigit())
+                .padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.cardHigh))
+            Text(title).font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: The review itself
@@ -229,6 +204,121 @@ struct WeekPage: View {
                 .font(.subheadline)
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: 14).fill(Theme.cardHigh))
+        }
+    }
+}
+
+/// The three personal areas in one small dashboard: morning, social media, food and gym.
+struct AreasDashboard: View {
+    @EnvironmentObject private var life: LifeStore
+    let rep: LifeStore.WeekReport
+    let prev: LifeStore.WeekReport
+    @Binding var note: String
+
+    var body: some View {
+        let gymGoal = life.planner.gymDays.count
+        let allowed = life.planner.outsideMealsPerWeek
+        PlannerCard(title: "حياتي هالأسبوع", icon: "square.grid.2x2.fill") {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                cell("روتين الصبح", "sunrise.fill", "\(rep.mornings)/7", rep.mornings - prev.mornings, good: rep.mornings >= 5)
+                cell("سوشيال ميديا", "video.fill", "\(rep.socialFullDays)/7", rep.socialFullDays - prev.socialFullDays, good: rep.socialFullDays >= 5)
+                cell("الجيم", "dumbbell.fill", "\(rep.gym)/\(gymGoal)", rep.gym - prev.gym, good: rep.gym >= gymGoal)
+                cell("أكل من برا", "takeoutbag.and.cup.and.straw.fill", "\(rep.outside)/\(allowed)", prev.outside - rep.outside,
+                     good: rep.outside <= allowed)
+            }
+            if let a = rep.weightFirst, let b = rep.weightLast {
+                HStack {
+                    Image(systemName: "scalemass.fill").foregroundStyle(.secondary)
+                    Text("الوزن").font(.footnote)
+                    Spacer()
+                    Text(String(format: "%.1f ← %.1f كغ", a, b)).font(.footnote.monospacedDigit())
+                    let d = b - a
+                    if abs(d) >= 0.05 {
+                        Text(String(format: "%+.1f", d)).font(.caption.bold().monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            TextField("ملاحظاتي على الصبح والسوشيال والأكل والجيم…", text: $note, axis: .vertical)
+                .lineLimit(2...5)
+                .font(.subheadline)
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 14).fill(Theme.cardHigh))
+        }
+    }
+
+    private func cell(_ title: String, _ icon: String, _ value: String, _ delta: Int, good: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(title, systemImage: icon).font(.caption).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline) {
+                Text(value).font(.title3.bold().monospacedDigit()).foregroundStyle(good ? Theme.done : .primary)
+                Spacer()
+                if delta != 0 {
+                    Image(systemName: delta > 0 ? "arrow.up" : "arrow.down")
+                        .font(.caption2.bold())
+                        .foregroundStyle(delta > 0 ? Theme.done : Theme.danger)
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.cardHigh))
+    }
+}
+
+/// The month's count for the three areas, up to today.
+struct MonthAreasCard: View {
+    @EnvironmentObject private var life: LifeStore
+    let month: Date
+
+    var body: some View {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let first = cal.date(from: cal.dateComponents([.year, .month], from: month)) ?? month
+        let count = cal.range(of: .day, in: .month, for: first)?.count ?? 30
+        let all = (0..<count).compactMap { cal.date(byAdding: .day, value: $0, to: first) }
+        let days = all.filter { $0 <= today }
+        let mornings = days.filter { life.day($0).morningDone }.count
+        let social = days.filter { life.socialComplete(on: $0) }.count
+        let gymDays = days.filter { life.isGymDay($0) }.count
+        let gym = days.filter { life.day($0).gymDone }.count
+        let outside = days.filter { life.day($0).ateOut && !life.day($0).ateOutExcused }.count
+        let weeks = max(1, Int((Double(days.count) / 7).rounded(.up)))
+        let weights = days.compactMap { life.weight(on: $0) }
+        PlannerCard(title: "حياتي هالشهر", icon: "square.grid.2x2.fill") {
+            row("روتين الصبح", "sunrise.fill", mornings, days.count)
+            row("سوشيال ميديا (كامل)", "video.fill", social, days.count)
+            row("الجيم", "dumbbell.fill", gym, gymDays)
+            HStack {
+                Label("أكل من برا", systemImage: "takeoutbag.and.cup.and.straw.fill").font(.footnote)
+                Spacer()
+                let limit = weeks * life.planner.outsideMealsPerWeek
+                Text("\(outside) من \(limit) مسموح").font(.footnote.bold().monospacedDigit())
+                    .foregroundStyle(outside > limit ? Theme.danger : Theme.done)
+            }
+            if let a = weights.first, let b = weights.last {
+                HStack {
+                    Label("الوزن", systemImage: "scalemass.fill").font(.footnote)
+                    Spacer()
+                    Text(String(format: "%.1f ← %.1f كغ", a, b)).font(.footnote.monospacedDigit())
+                }
+            }
+        }
+    }
+
+    private func row(_ title: String, _ icon: String, _ done: Int, _ total: Int) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Label(title, systemImage: icon).font(.footnote)
+                Spacer()
+                Text("\(done)/\(total)").font(.footnote.bold().monospacedDigit())
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.track)
+                    Capsule().fill(Theme.done).frame(width: total == 0 ? 0 : geo.size.width * CGFloat(done) / CGFloat(total))
+                }
+            }
+            .frame(height: 6)
         }
     }
 }

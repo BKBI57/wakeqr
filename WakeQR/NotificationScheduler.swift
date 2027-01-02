@@ -43,10 +43,12 @@ enum NotificationScheduler {
 
     /// One reminder that the follow-up cancel window has opened. Added on top of an already
     /// scheduled safety net, so it must not clear pending requests.
-    static func scheduleFollowUpReminder(at date: Date, minutesLeft: Int) {
+    static func scheduleFollowUpReminder(at date: Date, minutesLeft: Int, late: Bool = false) {
         let content = UNMutableNotificationContent()
-        content.title = "ما زلت صاحيًا؟"
-        content.body = "باقي \(minutesLeft) دقائق قبل أن يرن المنبّه مجددًا. افتح WakeQR لتأكيد أنك صاحٍ."
+        content.title = late ? "فحص الاستيقاظ بعد \(minutesLeft) دقايق ⏰" : "ما زلت صاحيًا؟"
+        content.body = late
+            ? "رح يرن عشان تتأكد إنك ما رجعت نمت. بتطفيه بزر عادي، بدون QR. إذا إنت صاحي أو طالع، افتح WakeQR وألغيه."
+            : "باقي \(minutesLeft) دقائق قبل أن يرن المنبّه مجددًا. افتح WakeQR لتأكيد أنك صاحٍ."
         content.sound = .default
         content.interruptionLevel = .timeSensitive
 

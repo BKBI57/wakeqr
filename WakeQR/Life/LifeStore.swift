@@ -24,6 +24,7 @@ final class LifeStore: ObservableObject {
         if !data.mealPlanSeeded { LifeStore.applyStarterMealPlan(&data); save() }
         // Older files: an unedited starter routine is cleared once (4.0 starts empty).
         if data.routineVersion < 4 { LifeStore.applyEmptyRoutine(&data); save() }
+        if data.planner.fitnessVersion < 5 { LifeStore.applyGymDays(&data); save() }
         // Write the starter file once so the first launch persists too.
         if !FileManager.default.fileExists(atPath: fileURL.path) { save() }
     }
@@ -90,7 +91,7 @@ final class LifeStore: ObservableObject {
     func timeline(for date: Date) -> [Activity] {
         let wd = Self.weekday(date)
         let rec = day(date)
-        let hasGym = gymWorkout(for: date) != nil
+        let hasGym = isGymDay(date)
         var list = data.routine.filter { a in
             (a.weekdays.isEmpty || a.weekdays.contains(wd)) && !rec.hidden.contains(a.id)
                 && (a.kind != .gym || hasGym)
@@ -176,7 +177,7 @@ final class LifeStore: ObservableObject {
     func eveningText(_ wd: Int) -> String {
         let p = weekPlan(wd)
         if !p.evening.isEmpty { return p.evening }
-        return workout(p.gymWorkoutID).map { "جيم: \($0.name)" } ?? "راحة"
+        return data.planner.gymDays.contains(wd) ? "جيم" : "راحة"
     }
 
     // MARK: Tasks

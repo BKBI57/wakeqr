@@ -11,6 +11,9 @@ enum Theme {
     static let accent = Color(hex: 0x5B9DFF)      // My Day (calm blue)
     static let accentSoft = Color(hex: 0x9CC3FF)  // lighter blue for text on dark
     static let done = Color(hex: 0x5BC8A6)        // ticked
+    /// Colours for the pinned quarter-projects box (tap the palette to change it).
+    static let projectColors: [Color] = [Color(hex: 0x5B9DFF), Color(hex: 0xA78BFA), Color(hex: 0xF59E5B),
+                                         Color(hex: 0x5BC8A6), Color(hex: 0xF472B6), Color(hex: 0xE8C468)]
     static let fitness = Color(hex: 0xE9A66B)     // amber
     static let nutrition = Color(hex: 0x8CCB9B)   // sage
     static let progress = Color(hex: 0x94A3F5)    // periwinkle

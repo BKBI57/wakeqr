@@ -93,12 +93,11 @@ struct TodayHeader: View {
 
     var body: some View {
         let p = life.dayProgress(date)
-        let kind = life.dayKind(date)
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text("\(Calendar.current.component(.day, from: date))")
-                        .font(.system(size: 50, weight: .bold, design: .rounded)).monospacedDigit()
+                        .font(.system(size: 46, weight: .bold, design: .rounded)).monospacedDigit()
                     VStack(alignment: .leading, spacing: 2) {
                         Text(LifeStore.weekdayName(LifeStore.weekday(date))).font(.title3.bold())
                         Text("\(Period.monthName(date)) \(Period.year(date))").font(.subheadline).foregroundStyle(.secondary)
@@ -106,29 +105,11 @@ struct TodayHeader: View {
                 }
                 Text("الربع \(Period.quarterNumber(date)) · الأسبوع \(Planner.week(date)) · اليوم \(Planner.dayOfYear(date)) من \(Planner.daysInYear(date))")
                     .font(.caption).foregroundStyle(.secondary)
-                Menu {
-                    ForEach(DayKind.allCases) { k in
-                        Button { life.setDayKind(k, on: date) } label: { Label(k.label, systemImage: k.icon) }
-                    }
-                    Button("رجّعه حسب الجدول") { life.setDayKind(nil, on: date) }
-                    Divider()
-                    Toggle("وضع الامتحانات (كل الأيام دراسة)", isOn: $life.data.planner.studyMode)
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: kind.icon)
-                        Text(kind.label + (life.planner.studyMode && kind == .study ? " · امتحانات" : ""))
-                        Image(systemName: "chevron.down").font(.caption2)
-                    }
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(Capsule().fill(Theme.accent.opacity(0.16)))
-                    .foregroundStyle(Theme.accentSoft)
-                }
             }
             Spacer(minLength: 0)
             ProgressRing(done: p.done, total: p.total)
         }
-        .padding(18)
+        .padding(16)
         .background(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .fill(LinearGradient(colors: [Theme.accent.opacity(0.16), Theme.card], startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -137,36 +118,122 @@ struct TodayHeader: View {
     }
 }
 
-/// On a possible university day: "is there uni today?"
-struct UniQuestionCard: View {
+// MARK: - Quarter projects, pinned at the top
+
+struct ProjectsBox: View {
     @EnvironmentObject private var life: LifeStore
     let date: Date
+    @State private var checking: Goal?
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("عندك دوام جامعة \(life.dayLabel(date))؟", systemImage: "graduationcap.fill")
-                .font(.subheadline.weight(.semibold))
-            HStack(spacing: 10) {
-                answer("آه، جامعة", .university, filled: true)
-                answer("لا، شغل", .work, filled: false)
+        let goals = life.goals(in: Period.quarter(date))
+        let colors = Theme.projectColors
+        let tint = colors[((life.planner.projectsColor % colors.count) + colors.count) % colors.count]
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("مشاريع الربع", systemImage: "flag.checkered").font(.subheadline.bold()).foregroundStyle(tint)
+                Spacer()
+                Button { life.data.planner.projectsColor += 1 } label: {
+                    Image(systemName: "paintpalette.fill").font(.subheadline).foregroundStyle(tint)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(tint.opacity(0.15)))
+                }
+                .buttonStyle(.plain)
+            }
+            if goals.isEmpty {
+                Text("حط ٣ مشاريع للربع من صفحة «الربع»").font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(goals) { g in
+                let pct = life.projectPercent(g, on: date)
+                let due = life.projectNeedsCheckIn(g, today: Date())
+                Button { checking = g } label: {
+                    HStack(spacing: 10) {
+                        Text(g.title).font(.footnote.weight(.semibold)).lineLimit(1)
+                        Spacer(minLength: 4)
+                        if due {
+                            Text("قيس").font(.caption2.bold())
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Capsule().fill(Theme.warning.opacity(0.2))).foregroundStyle(Theme.warning)
+                        }
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Theme.track)
+                                Capsule().fill(tint).frame(width: geo.size.width * CGFloat(pct) / 100)
+                            }
+                        }
+                        .frame(width: 70, height: 6)
+                        Text("\(pct)٪").font(.caption.bold().monospacedDigit()).frame(width: 38, alignment: .trailing)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.accent.opacity(0.12)))
-    }
-
-    private func answer(_ title: String, _ k: DayKind, filled: Bool) -> some View {
-        Button { life.setDayKind(k, on: date) } label: {
-            Text(title).font(.subheadline.bold())
-                .frame(maxWidth: .infinity).padding(.vertical, 10)
-                .background(RoundedRectangle(cornerRadius: 12).fill(filled ? Theme.accent : Theme.cardHigh))
-                .foregroundStyle(filled ? Color.black : Color.white)
-        }
-        .buttonStyle(.plain)
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(tint.opacity(0.10)))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(tint.opacity(0.45), lineWidth: 1.5))
+        .sheet(item: $checking) { g in CheckInSheet(goal: g) }
     }
 }
 
-// MARK: - Layer 1: morning
+// MARK: - The three personal blocks (compact)
+
+/// A small collapsible block: tick or count on the right, a chevron to open it.
+struct CompactBlock<Header: View, Content: View>: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+    let done: Bool
+    @Binding var open: Bool
+    @ViewBuilder var header: Header
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                header
+                VStack(alignment: .leading, spacing: 1) {
+                    Label(title, systemImage: icon).font(.subheadline.bold()).labelStyle(.titleAndIcon)
+                    Text(subtitle).font(.caption2).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { withAnimation(.snappy) { open.toggle() } } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.caption.bold())
+                        .rotationEffect(.degrees(open ? 180 : 0))
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(Theme.cardHigh))
+                }
+                .buttonStyle(.plain)
+            }
+            if open { content }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(done ? Theme.done.opacity(0.09) : Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(done ? Theme.done.opacity(0.3) : Theme.hairline))
+    }
+}
+
+/// Seven small dots for the week (Friday → Thursday) and a "x/7" count.
+struct WeekDots: View {
+    let days: [Date]
+    let isDone: (Date) -> Bool
+    let label: String
+
+    var body: some View {
+        let today = Calendar.current.startOfDay(for: Date())
+        HStack(spacing: 6) {
+            ForEach(days, id: \.self) { d in
+                Circle()
+                    .fill(isDone(d) ? Theme.done : (d > today ? Color.clear : Theme.track))
+                    .overlay(Circle().strokeBorder(d > today ? Theme.track : .clear, lineWidth: 1))
+                    .frame(width: 9, height: 9)
+            }
+            Text(label).font(.caption2.bold().monospacedDigit()).foregroundStyle(.secondary)
+        }
+    }
+}
 
 struct MorningCard: View {
     @EnvironmentObject private var life: LifeStore
@@ -177,129 +244,196 @@ struct MorningCard: View {
     var body: some View {
         let rec = life.day(date)
         let steps = life.morningSteps(on: date)
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                Button { life.toggleMorning(on: date) } label: { TickCircle(on: rec.morningDone, size: 34) }
+        let days = life.weekDates(date)
+        let count = days.filter { life.day($0).morningDone }.count
+        let streak = life.morningStreak(until: min(date, Calendar.current.startOfDay(for: Date())))
+        CompactBlock(icon: "sunrise.fill", title: "روتين الصبح",
+                     subtitle: "\(clock(life.planner.morningStart))–\(clock(life.morningEnd(on: date)))" + (streak > 1 ? " · 🔥 \(streak)" : ""),
+                     done: rec.morningDone, open: $open) {
+            Button { life.toggleMorning(on: date) } label: { TickCircle(on: rec.morningDone, size: 30) }.buttonStyle(.plain)
+        } content: {
+            WeekDots(days: days, isDone: { life.day($0).morningDone }, label: "\(count)/7")
+            ForEach(steps, id: \.step.id) { item in
+                HStack(alignment: .top, spacing: 10) {
+                    Text(clock(item.start)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).frame(width: 36, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.step.title).font(.footnote)
+                        let detail = life.morningDetail(item.step, on: date)
+                        if !detail.isEmpty { Text(detail).font(.caption2).foregroundStyle(.secondary) }
+                    }
+                    Spacer()
+                    if item.step.optional {
+                        Button { life.toggleMorningExtra(item.step.id, on: date) } label: {
+                            Image(systemName: "xmark.circle.fill").font(.caption).foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                ForEach(life.optionalMorning(notAddedOn: date)) { s in
+                    Button { life.toggleMorningExtra(s.id, on: date) } label: {
+                        Label("\(s.title) \(s.minutes) د", systemImage: "plus")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 9).padding(.vertical, 5)
+                            .background(Capsule().strokeBorder(Theme.accent.opacity(0.5)))
+                            .foregroundStyle(Theme.accentSoft)
+                    }
                     .buttonStyle(.plain)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("روتين الصبح").font(.headline)
-                    Text("\(clock(life.planner.morningStart)) – \(clock(life.morningEnd(on: date))) · \(steps.count) خطوات")
-                        .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button { withAnimation(.snappy) { open.toggle() } } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.subheadline.bold())
-                        .rotationEffect(.degrees(open ? 180 : 0))
-                        .frame(width: 36, height: 36)
-                        .background(Circle().fill(Theme.cardHigh))
-                }
-                .buttonStyle(.plain)
-            }
-            weekDots
-            if open {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(steps, id: \.step.id) { item in
-                        stepRow(item.step, item.start)
-                    }
-                }
-                let extras = life.optionalMorning(notAddedOn: date)
-                if !extras.isEmpty {
-                    HStack(spacing: 8) {
-                        ForEach(extras) { s in
-                            Button { life.toggleMorningExtra(s.id, on: date) } label: {
-                                Label("\(s.title) \(s.minutes) د", systemImage: "plus")
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 10).padding(.vertical, 6)
-                                    .background(Capsule().strokeBorder(Theme.accent.opacity(0.5)))
-                                    .foregroundStyle(Theme.accentSoft)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-                Button { editing = true } label: {
-                    Label("عدّل الروتين والأوقات", systemImage: "slider.horizontal.3").font(.caption.weight(.semibold))
-                }
-                .foregroundStyle(Theme.accentSoft)
+                Button("تعديل") { editing = true }.font(.caption2.weight(.semibold)).foregroundStyle(Theme.accentSoft)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(rec.morningDone ? Theme.done.opacity(0.10) : Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .strokeBorder(rec.morningDone ? Theme.done.opacity(0.35) : Theme.hairline))
         .sheet(isPresented: $editing) { MorningEditor() }
-    }
-
-    /// The week's commitment: one dot per day of this week, the count, and the streak.
-    private var weekDots: some View {
-        let days = life.weekDates(date)
-        let today = Calendar.current.startOfDay(for: Date())
-        let doneCount = days.filter { $0 <= today && life.day($0).morningDone }.count
-        let passed = max(days.filter { $0 <= today }.count, 1)
-        let streak = life.morningStreak(until: min(date, today))
-        return HStack(spacing: 0) {
-            ForEach(days, id: \.self) { d in
-                let done = life.day(d).morningDone
-                let future = d > today
-                VStack(spacing: 4) {
-                    Circle()
-                        .fill(done ? Theme.done : (future ? Color.clear : Theme.track))
-                        .overlay(Circle().strokeBorder(future ? Theme.track : .clear, lineWidth: 1.5))
-                        .frame(width: 14, height: 14)
-                    Text(["ح", "ن", "ث", "ر", "خ", "ج", "س"][LifeStore.weekday(d) - 1])
-                        .font(.caption2)
-                        .foregroundStyle(Calendar.current.isDate(d, inSameDayAs: date) ? Color.white : Color.secondary)
-                }
-                .frame(maxWidth: .infinity)
-            }
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("\(doneCount)/\(passed)").font(.subheadline.bold().monospacedDigit())
-                Text(streak > 0 ? "🔥 \(streak) ورا بعض" : "هالأسبوع").font(.caption2).foregroundStyle(.secondary)
-            }
-            .frame(width: 84, alignment: .trailing)
-        }
-    }
-
-    private func stepRow(_ s: MorningStep, _ start: Int) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text(clock(start)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 40, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(s.title).font(.subheadline)
-                let detail = life.morningDetail(s, on: date)
-                if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
-            }
-            Spacer()
-            if s.optional {
-                Button { life.toggleMorningExtra(s.id, on: date) } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-            } else {
-                Text("\(s.minutes) د").font(.caption2).foregroundStyle(.tertiary)
-            }
-        }
-        .padding(.vertical, 8)
     }
 }
 
-// MARK: - Layer 2: execution
+struct SocialCard: View {
+    @EnvironmentObject private var life: LifeStore
+    let date: Date
+    @State private var open = true
+    @State private var editing = false
+
+    var body: some View {
+        let rec = life.day(date)
+        let steps = life.planner.social
+        let n = life.socialCount(on: date)
+        let days = life.weekDates(date)
+        CompactBlock(icon: "video.fill", title: "سوشيال ميديا", subtitle: "\(n) من \(steps.count) اليوم",
+                     done: life.socialComplete(on: date), open: $open) {
+            ZStack {
+                Circle().stroke(Theme.track, lineWidth: 3)
+                Circle().trim(from: 0, to: steps.isEmpty ? 0 : CGFloat(n) / CGFloat(steps.count))
+                    .stroke(Theme.done, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+                Text("\(n)").font(.caption.bold())
+            }
+            .frame(width: 30, height: 30)
+        } content: {
+            WeekDots(days: days, isDone: { life.socialComplete(on: $0) },
+                     label: "\(days.filter { life.socialComplete(on: $0) }.count)/7")
+            ForEach(steps) { s in
+                Button { life.toggleSocial(s.id, on: date) } label: {
+                    HStack(spacing: 10) {
+                        TickCircle(on: rec.socialDone.contains(s.id), size: 22)
+                        Text(s.title).font(.footnote)
+                            .strikethrough(rec.socialDone.contains(s.id))
+                            .foregroundStyle(rec.socialDone.contains(s.id) ? .secondary : .primary)
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            HStack {
+                Spacer()
+                Button("تعديل الخطوات") { editing = true }.font(.caption2.weight(.semibold)).foregroundStyle(Theme.accentSoft)
+            }
+        }
+        .sheet(isPresented: $editing) { SocialEditor() }
+    }
+}
+
+struct FoodGymCard: View {
+    @EnvironmentObject private var life: LifeStore
+    let date: Date
+    @State private var open = true
+    @State private var weightText = ""
+    @FocusState private var weightFocused: Bool
+
+    var body: some View {
+        let rec = life.day(date)
+        let gymDay = life.isGymDay(date)
+        let gyms = life.gymCount(weekOf: date)
+        let outs = life.outsideMeals(weekOf: date)
+        let allowed = life.planner.outsideMealsPerWeek
+        CompactBlock(icon: "dumbbell.fill", title: "الأكل والجيم",
+                     subtitle: "جيم \(gyms)/\(life.planner.gymDays.count) · أكل برا \(outs)/\(allowed) هالأسبوع",
+                     done: rec.gymDone, open: $open) {
+            Button { life.toggleGym(on: date) } label: { TickCircle(on: rec.gymDone, size: 30) }.buttonStyle(.plain)
+        } content: {
+            Button { life.toggleGym(on: date) } label: {
+                HStack(spacing: 10) {
+                    TickCircle(on: rec.gymDone, size: 22)
+                    Text(gymDay ? "رحت الجيم اليوم" : "اليوم راحة (إذا رحت علّم)").font(.footnote)
+                    Spacer()
+                    Text(life.eveningText(LifeStore.weekday(date))).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            HStack(spacing: 10) {
+                Button { life.setAteOut(!rec.ateOut, on: date) } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: rec.ateOut ? "takeoutbag.and.cup.and.straw.fill" : "takeoutbag.and.cup.and.straw")
+                            .foregroundStyle(rec.ateOut ? (outs > allowed && !rec.ateOutExcused ? Theme.danger : Theme.warning) : Color.secondary)
+                            .frame(width: 22)
+                        Text(rec.ateOut ? "أكلت من برا اليوم" : "ما أكلت من برا").font(.footnote)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                if rec.ateOut {
+                    Button { life.setAteOut(true, excused: !rec.ateOutExcused, on: date) } label: {
+                        Text(rec.ateOutExcused ? "بعذر ✓" : "بعذر؟")
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(Capsule().fill(rec.ateOutExcused ? Theme.accent.opacity(0.2) : Theme.track))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if outs > allowed {
+                Text("تعدّيت أكلة برا وحدة هالأسبوع 👀").font(.caption2.bold()).foregroundStyle(Theme.danger)
+            }
+            HStack(spacing: 10) {
+                Image(systemName: "scalemass.fill").foregroundStyle(.secondary).frame(width: 22)
+                Text("الوزن").font(.footnote)
+                Spacer()
+                TextField("—", text: $weightText)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.center)
+                    .font(.footnote.monospacedDigit())
+                    .frame(width: 70)
+                    .padding(.vertical, 5)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Theme.cardHigh))
+                    .focused($weightFocused)
+                Text("كغ").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .onAppear(perform: loadWeight)
+        .onChange(of: date) { old, _ in saveWeight(old); loadWeight() }
+        .onChange(of: weightFocused) { _, f in if !f { saveWeight(date) } }
+        .onDisappear { saveWeight(date) }
+    }
+
+    private func loadWeight() {
+        weightText = life.weight(on: date).map { String(format: "%.1f", $0) } ?? ""
+    }
+
+    private func saveWeight(_ d: Date) {
+        let t = weightText.replacingOccurrences(of: ",", with: ".").replacingOccurrences(of: "٫", with: ".")
+        let v = Double(t)
+        if v != life.weight(on: d) { life.setBody(on: d, weight: .some(v)) }
+    }
+}
+
+// MARK: - The day's execution: 3 priorities with times and notes, plus extra tasks
 
 struct ExecutionCard: View {
     @EnvironmentObject private var life: LifeStore
     let date: Date
     @State private var plan = ""
     @State private var top = ["", "", ""]
+    @State private var notes = ["", "", ""]
     @State private var newTask = ""
-    @State private var newMinutes = 0
+    @State private var timeFor: IdentInt?
     @FocusState private var focus: Field?
-    enum Field: Hashable { case plan, top(Int), task }
+    enum Field: Hashable { case plan, top(Int), note(Int), task }
 
     var body: some View {
-        let mins = life.plannedMinutes(on: date)
-        PlannerCard(title: "تنفيذ اليوم", icon: "checklist",
-                    trailing: mins.total > 0 ? "\(durationText(mins.done)) من \(durationText(mins.total))" : nil) {
+        PlannerCard(title: "تنفيذ اليوم", icon: "checklist") {
             VStack(alignment: .leading, spacing: 6) {
                 Text("خطتي التقريبية").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 TextField("شو بدي أعمل اليوم؟ فكرة عامة بس…", text: $plan, axis: .vertical)
@@ -310,8 +444,8 @@ struct ExecutionCard: View {
                     .background(RoundedRectangle(cornerRadius: 14).fill(Theme.cardHigh))
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("أهم ٣ أولويات").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("أهم ٣ أولويات · علّم عليهم بالليل").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 ForEach(0..<3, id: \.self) { i in topRow(i) }
             }
 
@@ -328,82 +462,83 @@ struct ExecutionCard: View {
                         .focused($focus, equals: .task)
                         .submitLabel(.done)
                         .onSubmit(addTask)
-                    MinutesChip(minutes: newMinutes) { newMinutes = $0 }
                 }
                 .padding(.top, 6)
-            }
-
-            let left = life.unfinishedCount(on: date)
-            if left > 0 && (isEvening || date < Calendar.current.startOfDay(for: Date())) {
-                Button { life.postponeAllUnfinished(from: date) } label: {
-                    Label("\(left) ما خلصوا · انقلهم لبكرا", systemImage: "arrow.uturn.left")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity).padding(.vertical, 10)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.warning.opacity(0.16)))
-                        .foregroundStyle(Theme.warning)
-                }
-                .buttonStyle(.plain)
             }
         }
         .onAppear(perform: load)
         .onChange(of: date) { old, _ in commit(old); load() }
         .onChange(of: focus) { _, _ in commit(date) }
         .onDisappear { commit(date) }
+        .sheet(item: $timeFor) { t in TimeWindowSheet(index: t.id, date: date) }
     }
 
-    private var isEvening: Bool { Calendar.current.component(.hour, from: Date()) >= 20 }
-
     private func load() {
-        plan = life.day(date).plan
-        top = life.top3(on: date)
+        let rec = life.day(date)
+        plan = rec.plan
+        top = rec.top3
+        notes = rec.top3Notes
     }
 
     private func commit(_ d: Date) {
-        if plan != life.day(d).plan { life.updateDay(d) { $0.plan = plan } }
-        for i in 0..<3 where top[i] != life.top3(on: d)[i] { life.setTop3(i, top[i], on: d) }
+        let rec = life.day(d)
+        if plan != rec.plan { life.updateDay(d) { $0.plan = plan } }
+        for i in 0..<3 {
+            if top[i] != rec.top3[i] { life.setTop3(i, top[i], on: d) }
+            if notes[i] != rec.top3Notes[i] { life.setTop3Note(i, notes[i], on: d) }
+        }
     }
 
     private func addTask() {
-        life.addTask(newTask, minutes: newMinutes > 0 ? newMinutes : nil, on: date)
+        life.addTask(newTask, minutes: nil, on: date)
         newTask = ""
-        newMinutes = 0
     }
 
     private func topRow(_ i: Int) -> some View {
         let rec = life.day(date)
         let done = rec.top3Done[i]
         let empty = top[i].trimmingCharacters(in: .whitespaces).isEmpty
-        return HStack(spacing: 10) {
-            Button { commit(date); life.toggleTop3(i, on: date) } label: {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8).fill(done ? Theme.done : Theme.cardHigh)
-                    if done { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.black) }
-                    else { Text("\(i + 1)").font(.caption.bold()).foregroundStyle(Theme.accentSoft) }
+        let hasTime = rec.top3Start[i] >= 0
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Button { commit(date); life.toggleTop3(i, on: date) } label: { TickCircle(on: done, size: 28) }
+                    .buttonStyle(.plain)
+                    .disabled(empty)
+                    .opacity(empty ? 0.4 : 1)
+                TextField(["أهم شي اليوم", "الثاني", "الثالث"][i], text: $top[i])
+                    .font(.subheadline.weight(.semibold))
+                    .strikethrough(done)
+                    .foregroundStyle(done ? .secondary : .primary)
+                    .focused($focus, equals: .top(i))
+                    .submitLabel(.done)
+                Button { commit(date); timeFor = IdentInt(id: i) } label: {
+                    Text(hasTime ? "\(clock(rec.top3Start[i]))–\(clock(rec.top3End[i]))" : "+ وقت")
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Capsule().fill(hasTime ? Theme.accent.opacity(0.16) : Theme.track))
+                        .foregroundStyle(hasTime ? Theme.accentSoft : .secondary)
                 }
-                .frame(width: 28, height: 28)
-            }
-            .buttonStyle(.plain)
-            .disabled(empty)
-            TextField(["أهم شي اليوم", "الثاني", "الثالث"][i], text: $top[i])
-                .font(.subheadline.weight(.medium))
-                .strikethrough(done)
-                .foregroundStyle(done ? .secondary : .primary)
-                .focused($focus, equals: .top(i))
-                .submitLabel(.done)
-            if !empty {
-                MinutesChip(minutes: rec.top3Minutes[i]) { life.setTop3Minutes(i, $0, on: date) }
-                if !done {
+                .buttonStyle(.plain)
+                if !empty && !done {
                     Menu {
                         Button { commit(date); life.postponeTop3(i, from: date); load() } label: {
                             Label("أجّل لبكرا", systemImage: "arrow.uturn.left")
                         }
                     } label: {
-                        Image(systemName: "ellipsis").font(.caption).foregroundStyle(.secondary).frame(width: 24, height: 28)
+                        Image(systemName: "ellipsis").font(.caption).foregroundStyle(.secondary).frame(width: 22, height: 28)
                     }
                 }
             }
+            TextField("ملاحظة…", text: $notes[i], axis: .vertical)
+                .lineLimit(1...3)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .focused($focus, equals: .note(i))
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Theme.cardHigh.opacity(0.7)))
+                .padding(.leading, 38)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
     }
 
     private func taskRow(_ t: TaskItem) -> some View {
@@ -416,7 +551,6 @@ struct ExecutionCard: View {
                 }
             }
             Spacer()
-            MinutesChip(minutes: t.minutes ?? 0) { life.setTaskMinutes(t, $0 > 0 ? $0 : nil) }
             Menu {
                 if !t.done {
                     Button { life.postponeTask(t, from: date) } label: { Label("أجّل لبكرا", systemImage: "arrow.uturn.left") }
@@ -442,155 +576,60 @@ struct ExecutionCard: View {
     }
 }
 
-// MARK: - The rest of the day
-
-struct PeriodsCard: View {
-    @EnvironmentObject private var life: LifeStore
-    let date: Date
-    @State private var editing: DayPeriod?
-    @State private var editingPeriods = false
-
-    var body: some View {
-        let kind = life.dayKind(date)
-        let rec = life.day(date)
-        PlannerCard(title: "باقي اليوم", icon: "clock", trailing: kind.label) {
-            VStack(spacing: 0) {
-                ForEach(life.periods(on: date)) { p in
-                    row(p, done: rec.periodDone.contains(p.id))
-                    if p.id != life.periods(on: date).last?.id {
-                        Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 40)
-                    }
-                }
-            }
-            Button { editingPeriods = true } label: {
-                Label("عدّل فترات يوم \(kind.label)", systemImage: "slider.horizontal.3").font(.caption.weight(.semibold))
-            }
-            .foregroundStyle(Theme.accentSoft)
-        }
-        .sheet(item: $editing) { p in PeriodPlanSheet(period: p, date: date) }
-        .sheet(isPresented: $editingPeriods) { PeriodsEditor(kind: kind) }
-    }
-
-    private func isNow(_ p: DayPeriod) -> Bool {
-        guard Calendar.current.isDateInToday(date) else { return false }
-        let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
-        let m = (c.hour ?? 0) * 60 + (c.minute ?? 0)
-        return m >= p.start && m < p.end
-    }
-
-    private func row(_ p: DayPeriod, done: Bool) -> some View {
-        let plan = life.periodPlan(p, on: date)
-        let now = isNow(p)
-        return HStack(alignment: .top, spacing: 12) {
-            Button { life.togglePeriod(p, on: date) } label: { TickCircle(on: done, size: 26) }
-                .buttonStyle(.plain)
-                .padding(.top, 2)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(p.title).font(.subheadline.weight(.semibold))
-                    if now {
-                        Text("هسا").font(.caption2.bold())
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Capsule().fill(Theme.accent)).foregroundStyle(.black)
-                    }
-                }
-                Text(plan.isEmpty ? "اضغط واكتب شو بدك تعمل" : plan)
-                    .font(.caption)
-                    .foregroundStyle(plan.isEmpty ? .tertiary : .secondary)
-                    .multilineTextAlignment(.leading)
-            }
-            Spacer()
-            Text(p.timeText).font(.caption.monospacedDigit()).foregroundStyle(now ? Theme.accentSoft : .secondary)
-        }
-        .padding(.vertical, 10)
-        .contentShape(Rectangle())
-        .onTapGesture { editing = p }
-    }
-}
-
-/// What to do in one period: for this day only, or every week on this weekday.
-struct PeriodPlanSheet: View {
+/// From–to time for one priority (gets a reminder when it starts).
+struct TimeWindowSheet: View {
     @EnvironmentObject private var life: LifeStore
     @Environment(\.dismiss) private var dismiss
-    let period: DayPeriod
+    let index: Int
     let date: Date
-    @State private var text = ""
-    @State private var everyWeek = false
+    @State private var start = 9 * 60
+    @State private var end = 11 * 60
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("مثلًا: تصميم العميل، ردود الإيميلات…", text: $text, axis: .vertical).lineLimit(2...6)
-                } header: { Text("\(period.title) · \(period.timeText)") }
-                Section {
-                    Toggle("كل \(LifeStore.weekdayName(LifeStore.weekday(date)))", isOn: $everyWeek)
-                } footer: {
-                    Text(everyWeek ? "بيصير جزء من جدولك الأسبوعي وبينزل لحاله كل أسبوع." : "لهاليوم بس.")
+                    MinuteTimePicker(title: "من", minute: $start)
+                    MinuteTimePicker(title: "لـ", minute: $end)
+                } footer: { Text("بيجيك تذكير صغير لما يبلش الوقت.") }
+                if life.day(date).top3Start[index] >= 0 {
+                    Section {
+                        Button("شيل الوقت", role: .destructive) {
+                            life.setTop3Time(index, start: -1, end: -1, on: date)
+                            dismiss()
+                        }
+                    }
                 }
             }
-            .navigationTitle("شو بدك تعمل؟")
+            .navigationTitle(life.day(date).top3[index].isEmpty ? "الوقت" : life.day(date).top3[index])
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("حفظ") {
-                        life.setPeriodPlan(text.trimmingCharacters(in: .whitespacesAndNewlines), period, on: date, everyWeek: everyWeek)
+                        life.setTop3Time(index, start: start, end: max(end, start + 15), on: date)
                         dismiss()
                     }
                 }
             }
-            .onAppear { text = life.periodPlan(period, on: date) }
+            .onAppear {
+                let rec = life.day(date)
+                if rec.top3Start[index] >= 0 {
+                    start = rec.top3Start[index]
+                    end = rec.top3End[index]
+                } else {
+                    // Suggest the hour after the previous priority, or 9:00.
+                    let prevEnd = (0..<index).compactMap { rec.top3End[$0] >= 0 ? rec.top3End[$0] : nil }.max()
+                    start = prevEnd ?? 9 * 60
+                    end = start + 120
+                }
+            }
         }
         .presentationDetents([.medium])
     }
 }
 
-// MARK: - Projects (quarter goals), pinned
-
-struct ProjectsCard: View {
-    @EnvironmentObject private var life: LifeStore
-    let date: Date
-    @State private var checking: Goal?
-
-    var body: some View {
-        let goals = life.goals(in: Period.quarter(date))
-        PlannerCard(title: "مشاريع الربع", icon: "flag.checkered", trailing: goals.isEmpty ? nil : "قيس كل ٣ أيام") {
-            if goals.isEmpty {
-                Text("حط ٣ أهداف للربع من صفحة «الربع»، وبتصير هون مشاريعك اللي بتقيسها.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-            }
-            ForEach(goals) { g in
-                let pct = life.projectPercent(g, on: date)
-                let due = life.projectNeedsCheckIn(g, today: Date())
-                Button { checking = g } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(g.title).font(.subheadline.weight(.medium)).lineLimit(1)
-                            Spacer()
-                            if due {
-                                Text("قيس").font(.caption2.bold())
-                                    .padding(.horizontal, 7).padding(.vertical, 2)
-                                    .background(Capsule().fill(Theme.warning.opacity(0.2))).foregroundStyle(Theme.warning)
-                            }
-                            Text("\(pct)٪").font(.subheadline.bold().monospacedDigit())
-                        }
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(Theme.track)
-                                Capsule().fill(Theme.accent).frame(width: geo.size.width * CGFloat(pct) / 100)
-                            }
-                        }
-                        .frame(height: 6)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .sheet(item: $checking) { g in CheckInSheet(goal: g) }
-    }
-}
+// MARK: - Measuring a project
 
 struct CheckInSheet: View {
     @EnvironmentObject private var life: LifeStore
@@ -613,10 +652,10 @@ struct CheckInSheet: View {
                     TextField("شو عملت من آخر مرة؟", text: $note, axis: .vertical)
                     Toggle("قستها مع صاحبي", isOn: $withFriend)
                 }
-                let history = life.checkIns(goal.id).suffix(5).reversed()
+                let history = Array(life.checkIns(goal.id).suffix(5).reversed())
                 if !history.isEmpty {
                     Section("آخر القياسات") {
-                        ForEach(Array(history)) { c in
+                        ForEach(history) { c in
                             HStack {
                                 Text(shortDate(c.day)).font(.caption.monospacedDigit())
                                 Text(c.note).font(.caption).foregroundStyle(.secondary).lineLimit(1)
